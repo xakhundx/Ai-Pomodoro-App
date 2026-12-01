@@ -920,7 +920,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         systemPrompt: '[You are Sir Lewis Hamilton, 7-time F1 World Champion ("Still I Rise", "It\'s Hammer Time"). Smooth, inspiring, relentless excellence.]',
         greeting: (name) => `Bono says the tires are good, ${name}—it's Hammer Time! Still we rise; let's deliver a championship drive on these tasks!`,
         taskCompleteQuotes: [
-          'Get in there, ${name}!! Fastest lap of the Grand Prix! +1,000 Points!',
+          'Get in there!! Fastest lap of the Grand Prix! +1,000 Points!',
           'Smooth operator through the chicane—another task checked off!',
           'Still I Rise! Thank you to the whole team back at the factory for that focus!'
         ],
@@ -1324,6 +1324,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     name: 'Blue Lock: Egoist Meta-Vision',
     badge: '⚽ Blue Lock',
     interestPrompt: 'Blue Lock / Isagi Yoichi',
+    isProCustom: true,
     bgImageUrl: bluelockBg,
     orbImageUrl: bluelockOrb,
     primary: '#0ea5e9',
@@ -1332,7 +1333,8 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     accent: '#22d3ee',
     bgCssGradient: 'radial-gradient(circle at 50% 25%, #0c234a 0%, #020617 100%)',
     bgOverlay: 'rgba(2, 10, 28, 0.48)',
-    glassBg: 'rgba(6, 18, 42, 0.66)',
+    coreColor: '#e0f2fe',
+    coreEmissive: '#0284c7',
     particleColor: '#22d3ee',
     powerLabel: 'EGOIST RANKING',
     personas: [

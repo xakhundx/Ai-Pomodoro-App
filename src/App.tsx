@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
-import { askGemini, Task } from './services/gemini';
+import {
+  askGemini,
+  buildDynamicPersonaGreeting,
+  ChatTurn,
+  Task,
+} from './services/gemini';
 import {
   AppTheme,
   AchievementMilestone,
@@ -823,6 +828,7 @@ function App() {
       else if (showAchievementsModal) setShowAchievementsModal(false);
       else if (showThemeModal) setShowThemeModal(false);
       else if (showMusicDock) setShowMusicDock(false);
+      else if (isTasksExpanded) setIsTasksExpanded(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -839,6 +845,7 @@ function App() {
     showAchievementsModal,
     showThemeModal,
     showMusicDock,
+    isTasksExpanded,
   ]);
 
   const handleSelectMusicPreset = (preset: MusicPreset) => {
@@ -1053,7 +1060,7 @@ function App() {
       const hasMajor = newlyUnlocked.some(m => m.threshold >= APP_CONFIG.OVER_9000_THRESHOLD);
       if (hasMajor) {
         playSound('over9000');
-        setChatMessage(
+        appendAiChatMessage(
           currentPersona.over9000Quote(userProfile?.nickname || assistantName)
         );
       } else {
@@ -1768,21 +1775,73 @@ function App() {
   const [editMinsInput, setEditMinsInput] = useState('25');
   const [editSecsInput, setEditSecsInput] = useState('0');
 
-  // Panel Collapse States
+  // Panel Collapse & Expandable Wide Task Bar State
   const [isLeftOpen, setIsLeftOpen] = useState(true);
   const [isRightOpen, setIsRightOpen] = useState(true);
+  const [isTasksExpanded, setIsTasksExpanded] = useState(false);
 
-  // Chat State
-  const [chatMessage, setChatMessage] = useState(() =>
-    currentPersona.greeting(userProfile?.nickname || assistantName)
-  );
+  const toggleTasksExpanded = () => {
+    setIsTasksExpanded(prev => {
+      const next = !prev;
+      setHoveredTaskId(null);
+      if (next) {
+        setIsRightOpen(true);
+      }
+      return next;
+    });
+  };
+
+  // Multi-Turn AI Coach Conversation State
+  const formatChatTime = () =>
+    new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  const createInitialGreetingTurn = (personaObj = currentPersona): ChatTurn => ({
+    id: `greet-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    sender: 'ai',
+    author: personaObj.characterName,
+    text: buildDynamicPersonaGreeting(
+      personaObj,
+      userProfile?.nickname || assistantName,
+      tasks.filter(t => !t.completed).length,
+      focusMetrics.streak
+    ),
+    timestamp: formatChatTime(),
+  });
+
+  const [chatHistory, setChatHistory] = useState<ChatTurn[]>(() => [
+    createInitialGreetingTurn(),
+  ]);
   const [userInput, setUserInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
 
-  // Update greeting when theme or persona changes
+  const appendAiChatMessage = (text: string, authorName = currentPersona.characterName) => {
+    setChatHistory(prev => [
+      ...prev.slice(-24),
+      {
+        id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        sender: 'ai',
+        author: authorName,
+        text,
+        timestamp: formatChatTime(),
+      },
+    ]);
+  };
+
+  // Refresh greeting cleanly when switching world or AI persona
+  const prevPersonaKeyRef = useRef<string>(`${activeTheme.id}:${aiPersonality}`);
   useEffect(() => {
-    setChatMessage(currentPersona.greeting(userProfile?.nickname || assistantName));
+    const nextKey = `${activeTheme.id}:${aiPersonality}`;
+    if (prevPersonaKeyRef.current !== nextKey) {
+      prevPersonaKeyRef.current = nextKey;
+      setChatHistory([createInitialGreetingTurn(currentPersona)]);
+    }
   }, [activeTheme.id, aiPersonality]);
+
+  // Smoothly auto-scroll chat box to the latest message
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: a11yReduceMotion ? 'auto' : 'smooth', block: 'end' });
+  }, [chatHistory, isTyping]);
 
   // Dynamic Browser Tab Title
   useEffect(() => {
@@ -2025,7 +2084,7 @@ function App() {
   const handleClearAllTasks = () => {
     if (tasks.length === 0) return;
     setTasks([]);
-    setChatMessage(
+    appendAiChatMessage(
       `Task list cleared clean, ${userProfile?.nickname || assistantName}! Ready for a fresh batch of objectives.`
     );
   };
@@ -2035,7 +2094,7 @@ function App() {
     setUnlockedAchievementIds([]);
     setAchievementQueue([]);
     setCurrentToast(null);
-    setChatMessage(
+    appendAiChatMessage(
       `${activeTheme.powerLabel} reset to 0! Complete tasks (+1,000 each) to climb back to 9,000!`
     );
   };
@@ -2062,29 +2121,52 @@ function App() {
     setDraggedTaskIndex(null);
   };
 
-  // AI Interaction Handler
+  // AI Interaction Handler (Multi-Turn Chat Memory + In-Character Coaching)
   const handleAIInteraction = async (
     prompt: string,
     overridePower?: number,
-    overrideTasks?: Task[]
+    overrideTasks?: Task[],
+    showUserBubble = false
   ) => {
+    const clean = prompt.trim();
+    if (!clean) return;
+
+    const nextHistory = showUserBubble
+      ? [
+          ...chatHistory.slice(-23),
+          {
+            id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            sender: 'user' as const,
+            author: userProfile?.nickname || assistantName,
+            text: clean,
+            timestamp: formatChatTime(),
+          },
+        ]
+      : chatHistory;
+
+    if (showUserBubble) {
+      setChatHistory(nextHistory);
+    }
+
     setIsTyping(true);
     const response = await askGemini(
-      prompt,
+      clean,
       overrideTasks || tasks,
       { mode, timeLeft },
       currentPersona,
       userProfile?.nickname || assistantName,
-      overridePower ?? powerLevel
+      overridePower ?? powerLevel,
+      nextHistory
     );
-    setChatMessage(response);
+    appendAiChatMessage(response);
     setIsTyping(false);
   };
 
   const handleChatSubmit = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && userInput.trim()) {
-      handleAIInteraction(userInput);
+      const msg = userInput.trim();
       setUserInput('');
+      void handleAIInteraction(msg, undefined, undefined, true);
     }
   };
 
@@ -3428,9 +3510,13 @@ function App() {
       </footer>
 
       {/* Main Two-Panel Floating UI */}
-      <div className={`ui-layer mobile-tab-${mobileTab}`}>
+      <div className={`ui-layer mobile-tab-${mobileTab} ${isTasksExpanded ? 'tasks-expanded' : ''}`}>
         {/* Left Panel: Persona Assistant Chat */}
-        <div className={`panel-wrapper panel-wrapper-left ${isLeftOpen ? '' : 'closed'}`}>
+        <div
+          className={`panel-wrapper panel-wrapper-left ${
+            isLeftOpen && !isTasksExpanded ? '' : 'closed'
+          }`}
+        >
           <div className="panel panel-left">
             {isEditingName ? (
               <input
@@ -3501,94 +3587,327 @@ function App() {
               </select>
             </div>
 
-            {/* Chat Box */}
-            <div className="chat-box">
+            {/* Multi-Turn AI Coach Chat Thread */}
+            <div className="chat-box" aria-live="polite" aria-label="AI Coach conversation">
               <div
                 style={{
-                  fontSize: '0.72rem',
-                  color: 'var(--accent)',
-                  fontWeight: 700,
-                  letterSpacing: '0.5px',
-                  textTransform: 'uppercase',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '6px',
+                  paddingBottom: '4px',
+                  borderBottom: '1px solid rgba(255,255,255,0.08)',
                 }}
               >
-                {currentPersona.characterName} • {activeTheme.name}
+                <span
+                  style={{
+                    fontSize: '0.72rem',
+                    color: 'var(--accent)',
+                    fontWeight: 800,
+                    letterSpacing: '0.5px',
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  {currentPersona.characterName} • {activeTheme.badge}
+                </span>
+                {chatHistory.length > 1 && (
+                  <button
+                    type="button"
+                    className="footer-link-btn"
+                    style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}
+                    onClick={() => setChatHistory([createInitialGreetingTurn(currentPersona)])}
+                    title="Reset conversation"
+                  >
+                    ↺ New Chat
+                  </button>
+                )}
               </div>
-              <div
-                style={{
-                  background: 'linear-gradient(135deg, var(--primary), var(--secondary))',
-                  padding: '15px 20px',
-                  borderRadius: '16px 16px 16px 4px',
-                  width: 'fit-content',
-                  maxWidth: '95%',
-                  lineHeight: '1.45',
-                  fontSize: '0.92rem',
-                  boxShadow: '0 4px 15px rgba(0,0,0,0.25)',
-                  animation: isTyping ? 'pulseGlow 1s infinite' : 'float 4s ease-in-out infinite',
-                }}
-              >
-                {chatMessage}
-              </div>
+
+              {chatHistory.map(turn => (
+                <div
+                  key={turn.id}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: turn.sender === 'user' ? 'flex-end' : 'flex-start',
+                    gap: '3px',
+                  }}
+                >
+                  <div
+                    style={{
+                      background:
+                        turn.sender === 'user'
+                          ? 'rgba(255, 255, 255, 0.12)'
+                          : 'linear-gradient(135deg, var(--primary), var(--secondary))',
+                      border:
+                        turn.sender === 'user'
+                          ? '1px solid rgba(255, 255, 255, 0.2)'
+                          : 'none',
+                      padding: '11px 14px',
+                      borderRadius:
+                        turn.sender === 'user'
+                          ? '15px 15px 4px 15px'
+                          : '15px 15px 15px 4px',
+                      maxWidth: '94%',
+                      lineHeight: '1.48',
+                      fontSize: '0.88rem',
+                      color: '#ffffff',
+                      boxShadow: '0 4px 14px rgba(0,0,0,0.22)',
+                      wordBreak: 'break-word',
+                    }}
+                  >
+                    {turn.text}
+                  </div>
+                  <span style={{ fontSize: '0.64rem', color: 'rgba(203, 213, 225, 0.65)', padding: '0 4px' }}>
+                    {turn.sender === 'user' ? 'You' : turn.author} • {turn.timestamp}
+                  </span>
+                </div>
+              ))}
+
+              {isTyping && (
+                <div
+                  style={{
+                    fontSize: '0.76rem',
+                    color: 'var(--accent)',
+                    fontWeight: 700,
+                    padding: '4px 6px',
+                  }}
+                >
+                  {currentPersona.characterName} is thinking...
+                </div>
+              )}
+              <div ref={chatEndRef} />
             </div>
 
-            {/* Quick Action Prompts */}
+            {/* Smart Quick Action Prompts */}
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
               <button
+                type="button"
                 className="theme-chip"
-                style={{ fontSize: '0.72rem', padding: '0.32rem 0.65rem' }}
-                onClick={() => handleAIInteraction('How should I start and organize my tasks?')}
+                style={{ fontSize: '0.71rem', padding: '0.3rem 0.6rem' }}
+                onClick={() =>
+                  handleAIInteraction('How should I start and organize my tasks?', undefined, undefined, true)
+                }
               >
-                ⚡ Organize Tasks
+                ⚡ Plan Tasks
               </button>
               <button
+                type="button"
                 className="theme-chip"
-                style={{ fontSize: '0.72rem', padding: '0.32rem 0.65rem' }}
-                onClick={() => handleAIInteraction('Hey, how are you doing today?')}
+                style={{ fontSize: '0.71rem', padding: '0.3rem 0.6rem' }}
+                onClick={() =>
+                  handleAIInteraction('Break down my top task step by step', undefined, undefined, true)
+                }
               >
-                👋 Say Hello
+                🧩 Break Down #1
               </button>
               <button
+                type="button"
                 className="theme-chip"
-                style={{ fontSize: '0.72rem', padding: '0.32rem 0.65rem' }}
-                onClick={() => handleAIInteraction('Motivate me to stay locked in!')}
+                style={{ fontSize: '0.71rem', padding: '0.3rem 0.6rem' }}
+                onClick={() =>
+                  handleAIInteraction('Motivate me to stay locked in!', undefined, undefined, true)
+                }
               >
-                🔥 Motivate Me
+                🔥 Motivate
+              </button>
+              <button
+                type="button"
+                className="theme-chip"
+                style={{ fontSize: '0.71rem', padding: '0.3rem 0.6rem' }}
+                onClick={() =>
+                  handleAIInteraction('Tell me some cool lore or a fun fact about your world!', undefined, undefined, true)
+                }
+              >
+                📖 Lore
               </button>
             </div>
 
-            <input
-              type="text"
-              className="input-field"
-              placeholder={`Chat with ${currentPersona.characterName} or ask how to start...`}
-              value={userInput}
-              onChange={e => setUserInput(e.target.value)}
-              onKeyDown={handleChatSubmit}
-              disabled={isTyping}
-            />
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <input
+                type="text"
+                className="input-field"
+                aria-label={`Chat with ${currentPersona.characterName}`}
+                placeholder={`Ask ${currentPersona.characterName} anything, study tips, or lore...`}
+                value={userInput}
+                onChange={e => setUserInput(e.target.value)}
+                onKeyDown={handleChatSubmit}
+                disabled={isTyping}
+                style={{ flex: 1, padding: '0.7rem 0.85rem' }}
+              />
+              <button
+                type="button"
+                aria-label="Send message to AI Coach"
+                disabled={isTyping || !userInput.trim()}
+                style={{ padding: '0.7rem 0.95rem', fontSize: '0.88rem' }}
+                onClick={() => {
+                  if (!userInput.trim()) return;
+                  const msg = userInput.trim();
+                  setUserInput('');
+                  void handleAIInteraction(msg, undefined, undefined, true);
+                }}
+              >
+                ➤
+              </button>
+            </div>
           </div>
           <button
             type="button"
             className="toggle-btn toggle-left"
-            aria-label={isLeftOpen ? 'Collapse AI Coach panel' : 'Expand AI Coach panel'}
-            aria-expanded={isLeftOpen}
-            onClick={() => setIsLeftOpen(!isLeftOpen)}
+            aria-label={
+              isLeftOpen && !isTasksExpanded ? 'Collapse AI Coach panel' : 'Expand AI Coach panel'
+            }
+            aria-expanded={isLeftOpen && !isTasksExpanded}
+            onClick={() => {
+              if (isTasksExpanded) {
+                setIsTasksExpanded(false);
+                setIsLeftOpen(true);
+              } else {
+                setIsLeftOpen(!isLeftOpen);
+              }
+            }}
           >
-            {isLeftOpen ? '◀' : '▶'}
+            {isLeftOpen && !isTasksExpanded ? '◀' : '▶'}
           </button>
         </div>
 
-        {/* Right Panel: Pomodoro Timer (with Explicit MIN & SEC Units), Power Level & Tasks */}
-        <div className={`panel-wrapper panel-wrapper-right ${isRightOpen ? '' : 'closed'}`}>
+        {/* Right Panel: Pomodoro Timer, Power Level & Expandable Zero-Shake Task Workspace */}
+        <div
+          className={`panel-wrapper panel-wrapper-right ${isRightOpen ? '' : 'closed'} ${
+            isTasksExpanded ? 'expanded' : ''
+          }`}
+        >
           <button
             type="button"
             className="toggle-btn toggle-right"
             aria-label={isRightOpen ? 'Collapse Timer and Tasks panel' : 'Expand Timer and Tasks panel'}
             aria-expanded={isRightOpen}
-            onClick={() => setIsRightOpen(!isRightOpen)}
+            onClick={() => {
+              if (isTasksExpanded) setIsTasksExpanded(false);
+              setIsRightOpen(!isRightOpen);
+            }}
           >
             {isRightOpen ? '▶' : '◀'}
           </button>
-          <div className="panel panel-right">
+
+          {/* ZERO-LAYOUT-SHIFT Floating Full-Task Preview (Position Absolute + Pointer Events None = 0px Shaking Guaranteed!) */}
+          {!isTasksExpanded &&
+            !isTasksPrivate &&
+            hoveredTaskId &&
+            (() => {
+              const hTask = tasks.find(t => t.id === hoveredTaskId);
+              if (!hTask || hTask.text.length <= 24) return null;
+              return (
+                <div className="task-floating-preview" aria-hidden="true">
+                  <div
+                    style={{
+                      fontSize: '0.68rem',
+                      color: 'var(--accent)',
+                      fontWeight: 800,
+                      letterSpacing: '0.6px',
+                      textTransform: 'uppercase',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Full Task Preview
+                  </div>
+                  <div style={{ fontSize: '0.88rem', color: '#f8fafc', lineHeight: 1.45, wordBreak: 'break-word' }}>
+                    {hTask.text}
+                  </div>
+                </div>
+              );
+            })()}
+
+          <div className={`panel panel-right ${isTasksExpanded ? 'expanded' : ''}`}>
+            {isTasksExpanded ? (
+              /* Sleek Compact Horizontal Timer Strip when Task Bar is Expanded in Full Screen */
+              <div
+                className="expanded-timer-strip"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '10px',
+                  padding: '0.65rem 0.9rem',
+                  borderRadius: '16px',
+                  background: 'rgba(0, 0, 0, 0.28)',
+                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <span
+                    style={{
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      textTransform: 'uppercase',
+                      letterSpacing: '1px',
+                      color: 'var(--accent)',
+                    }}
+                  >
+                    {mode}
+                  </span>
+                  <button
+                    type="button"
+                    className="footer-link-btn"
+                    onClick={() => {
+                      setIsTasksExpanded(false);
+                      handleTimerClick();
+                    }}
+                    title="Click to edit timer minutes and seconds"
+                    style={{
+                      fontSize: '1.85rem',
+                      fontWeight: 900,
+                      fontFamily: 'monospace',
+                      color: '#ffffff',
+                      textShadow: '0 0 18px var(--primary-glow)',
+                      textDecoration: 'none',
+                      padding: 0,
+                    }}
+                  >
+                    {mins}:{secs}
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  {[
+                    { label: '25/5', w: 25, b: 5 },
+                    { label: '50/10', w: 50, b: 10 },
+                    { label: '90/20', w: 90, b: 20 },
+                  ].map(p => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      className={`theme-chip ${
+                        workDuration === p.w && breakDuration === p.b && workSecondsExtra === 0
+                          ? 'selected'
+                          : ''
+                      }`}
+                      style={{ fontSize: '0.7rem', padding: '0.24rem 0.55rem' }}
+                      onClick={() => handleApplyPomodoroPreset(p.w, p.b)}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    style={{ padding: '0.45rem 1rem', fontSize: '0.82rem' }}
+                    onClick={toggleTimer}
+                  >
+                    {isRunning ? 'Pause' : 'Start Focus'}
+                  </button>
+                  <button
+                    type="button"
+                    className="outline"
+                    style={{ padding: '0.45rem 0.85rem', fontSize: '0.82rem' }}
+                    onClick={() => switchMode(mode === 'Work' ? 'Break' : 'Work')}
+                  >
+                    {mode === 'Work' ? 'Break' : 'Work'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
               <h2>{mode} Time</h2>
               <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
@@ -3877,12 +4196,14 @@ function App() {
             </div>
 
             <div style={{ height: '1px', background: 'var(--glass-border)', margin: '0.2rem 0' }} />
+              </>
+            )}
 
-            {/* Power Level + Progress to 9,000 + Reset Controls */}
+            {/* Power Level + Progress to 9,000 + Expand & Reset Controls */}
             <div id="tasks-section-anchor" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 <div>
-                  <h3 style={{ fontSize: '1.05rem' }}>Your Tasks</h3>
+                  <h3 style={{ fontSize: isTasksExpanded ? '1.22rem' : '1.05rem' }}>Your Tasks</h3>
                   <div
                     style={{
                       fontSize: '0.82rem',
@@ -3898,11 +4219,34 @@ function App() {
                     </span>
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="task-action-btn desktop-expand-btn"
+                    onClick={toggleTasksExpanded}
+                    aria-pressed={isTasksExpanded}
+                    aria-label={isTasksExpanded ? 'Switch back to compact side view' : 'Expand task bar to wide view'}
+                    style={{
+                      borderColor: isTasksExpanded ? 'var(--accent)' : 'rgba(255,255,255,0.22)',
+                      background: isTasksExpanded
+                        ? 'rgba(56, 189, 248, 0.22)'
+                        : 'rgba(255,255,255,0.06)',
+                      color: isTasksExpanded ? '#bae6fd' : '#e2e8f0',
+                      fontWeight: 700,
+                    }}
+                    title={
+                      isTasksExpanded
+                        ? 'Return to compact side-panel view (Esc)'
+                        : 'Expand Task Bar to wide full-text view'
+                    }
+                  >
+                    {isTasksExpanded ? '⤡ Compact' : '⤢ Expand'}
+                  </button>
                   <button
                     type="button"
                     className="task-action-btn"
                     onClick={toggleTasksPrivacy}
+                    aria-pressed={isTasksPrivate}
                     style={{
                       borderColor: isTasksPrivate ? '#f59e0b' : 'rgba(255,255,255,0.2)',
                       background: isTasksPrivate ? 'rgba(245, 158, 11, 0.22)' : 'rgba(255,255,255,0.06)',
@@ -3913,7 +4257,7 @@ function App() {
                   >
                     {isTasksPrivate ? '🙈 Private' : '👁️ Hide'}
                   </button>
-                  <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 600 }}>
+                  <span style={{ color: 'var(--text-muted)', fontSize: '0.84rem', fontWeight: 600 }}>
                     {completedCount}/{tasks.length} done
                   </span>
                 </div>
@@ -3989,38 +4333,13 @@ function App() {
               </div>
             )}
 
-            {/* Non-Jitter Full-Text Preview Bar (Rendered OUTSIDE scrollable list so hovering never causes layout jitter!) */}
-            {!isTasksPrivate &&
-              hoveredTaskId &&
-              (() => {
-                const hTask = tasks.find(t => t.id === hoveredTaskId);
-                if (!hTask || hTask.text.length <= 28) return null;
-                return (
-                  <div
-                    style={{
-                      padding: '0.5rem 0.75rem',
-                      borderRadius: '10px',
-                      background: 'rgba(15, 23, 42, 0.85)',
-                      border: '1px solid var(--primary)',
-                      fontSize: '0.78rem',
-                      color: '#f8fafc',
-                      lineHeight: 1.4,
-                      wordBreak: 'break-word',
-                    }}
-                  >
-                    <span style={{ color: 'var(--accent)', fontWeight: 700, marginRight: '6px' }}>
-                      Full Task:
-                    </span>
-                    {hTask.text}
-                  </div>
-                );
-              })()}
-
-            {/* Jitter-Free Task List with Custom Dark Glass Scrollbar, Dedicated Drag Handle & Privacy Blur */}
+            {/* Zero-Shake Task List (NO in-flow hover inserts above list!) */}
             <ul
               onDragOver={handleDragOverContainer}
               onMouseLeave={() => setHoveredTaskId(null)}
-              className={`task-list-scroll ${isTasksPrivate ? 'tasks-privacy-active' : ''}`}
+              className={`task-list-scroll ${isTasksPrivate ? 'tasks-privacy-active' : ''} ${
+                isTasksExpanded ? 'expanded-list' : ''
+              }`}
             >
               {tasks.length === 0 && (
                 <li
@@ -4028,8 +4347,8 @@ function App() {
                     textAlign: 'center',
                     padding: '2rem 1rem',
                     color: 'var(--text-muted)',
-                    fontSize: '0.85rem',
-                    border: '1px dashed rgba(255,255,255,0.12)',
+                    fontSize: '0.88rem',
+                    border: '1px dashed rgba(255,255,255,0.14)',
                     borderRadius: '12px',
                   }}
                 >
@@ -4042,14 +4361,14 @@ function App() {
                 return (
                   <li
                     key={task.id}
-                    className="task-item"
+                    className={`task-item ${isTasksExpanded ? 'expanded-task-item' : ''}`}
                     style={{ opacity: task.completed ? 0.65 : 1 }}
                     draggable={!isTasksPrivate}
                     onDragStart={() => handleDragStart(index)}
                     onDragOver={handleDragOver}
                     onDrop={() => handleDrop(index)}
                     onMouseEnter={() => {
-                      if (!isTasksPrivate) setHoveredTaskId(task.id);
+                      if (!isTasksPrivate && !isTasksExpanded) setHoveredTaskId(task.id);
                     }}
                   >
                     <span className="task-drag-handle" title="Drag to reorder task">
@@ -4062,27 +4381,42 @@ function App() {
                       checked={task.completed}
                       onChange={() => toggleTask(task.id, task.text, task.completed)}
                     />
-                    <input
-                      type="text"
-                      className="task-privacy-text"
-                      aria-label="Edit task text"
-                      value={task.text}
-                      onChange={e => updateTaskText(task.id, e.target.value)}
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        background: 'transparent',
-                        border: 'none',
-                        outline: 'none',
-                        color: 'white',
-                        textDecoration: task.completed ? 'line-through' : 'none',
-                        textOverflow: 'ellipsis',
-                        fontSize: '0.92rem',
-                        fontFamily: 'inherit',
-                        padding: 0,
-                      }}
-                      disabled={task.completed || isTasksPrivate}
-                    />
+                    {isTasksExpanded ? (
+                      <textarea
+                        rows={Math.max(1, Math.min(4, Math.ceil(task.text.length / 58)))}
+                        className="task-privacy-text task-expanded-textarea"
+                        aria-label="Edit task text"
+                        value={task.text}
+                        onChange={e => updateTaskText(task.id, e.target.value)}
+                        style={{
+                          textDecoration: task.completed ? 'line-through' : 'none',
+                        }}
+                        disabled={task.completed || isTasksPrivate}
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        className="task-privacy-text"
+                        aria-label="Edit task text"
+                        value={task.text}
+                        onChange={e => updateTaskText(task.id, e.target.value)}
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          background: 'transparent',
+                          border: 'none',
+                          outline: 'none',
+                          color: 'white',
+                          textDecoration: task.completed ? 'line-through' : 'none',
+                          textOverflow: 'ellipsis',
+                          fontSize: '0.92rem',
+                          fontFamily: 'inherit',
+                          padding: '2px 4px',
+                          borderRadius: '6px',
+                        }}
+                        disabled={task.completed || isTasksPrivate}
+                      />
+                    )}
                     <button
                       type="button"
                       className="task-action-btn"
@@ -4091,20 +4425,23 @@ function App() {
                       disabled={isTasksPrivate}
                       title="Copy task text to clipboard"
                     >
-                      {isCopied ? '✓' : '📋'}
+                      {isCopied ? '✓' : isTasksExpanded ? '📋 Copy' : '📋'}
                     </button>
-                    <span
-                      style={{
-                        fontSize: '0.7rem',
-                        color: task.completed ? '#4ade80' : 'var(--text-muted)',
-                        fontWeight: 700,
-                      }}
-                    >
-                      +1K
-                    </span>
+                    {isTasksExpanded && (
+                      <span
+                        style={{
+                          fontSize: '0.72rem',
+                          color: task.completed ? '#4ade80' : 'var(--text-muted)',
+                          fontWeight: 700,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        +1,000
+                      </span>
+                    )}
                     <button
                       type="button"
-                      className="outline"
+                      className="outline task-delete-btn"
                       aria-label={`Delete task: ${task.text}`}
                       style={{
                         padding: '4px 8px',
