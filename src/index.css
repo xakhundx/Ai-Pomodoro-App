@@ -740,7 +740,7 @@ h1, h2, h3 {
 }
 
 .task-item.task-drop-target {
-  border-top: 2px solid var(--accent) !important;
+  box-shadow: inset 0 2px 0 var(--accent), 0 0 12px rgba(56, 189, 248, 0.25) !important;
   background: rgba(56, 189, 248, 0.14);
 }
 
@@ -807,16 +807,20 @@ h1, h2, h3 {
 }
 
 .task-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: grab;
   color: rgba(203, 213, 225, 0.45);
   font-size: 0.9rem;
   line-height: 1;
   padding: 4px 5px;
+  border-radius: 6px;
   user-select: none;
   flex-shrink: 0;
   touch-action: none;
   -webkit-user-select: none;
-  transition: color 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .task-drag-handle:hover {
@@ -840,6 +844,13 @@ h1, h2, h3 {
 @media (hover: none), (max-width: 900px) {
   .task-reorder-arrows {
     display: inline-flex;
+  }
+  .task-drag-handle {
+    min-width: 32px;
+    min-height: 36px;
+    font-size: 1rem;
+    color: rgba(203, 213, 225, 0.72);
+    background: rgba(255, 255, 255, 0.04);
   }
 }
 
@@ -2148,6 +2159,12 @@ html.a11y-reduce-motion *::after {
   background: rgba(239, 68, 68, 0.14);
   transform: none !important;
   box-shadow: none;
+}
+
+.subtask-del-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 .subtask-add-row {

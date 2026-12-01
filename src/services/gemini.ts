@@ -1739,7 +1739,20 @@ export function resolveCoachApiUrl(hostnameOverride?: string): string | null {
   const configUrl = (APP_CONFIG.COACH_API_URL || '').trim();
   const explicitUrl = envUrl || storedUrl || configUrl;
   if (explicitUrl) {
-    return explicitUrl;
+    if (explicitUrl.startsWith('/')) {
+      return explicitUrl;
+    }
+    try {
+      const parsed = new URL(explicitUrl);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        if (!parsed.pathname || parsed.pathname === '/') {
+          return `${parsed.origin}/api/coach`;
+        }
+        return parsed.toString();
+      }
+    } catch {
+      // Ignore malformed custom URL and fall through to host-based resolution
+    }
   }
 
   const host =

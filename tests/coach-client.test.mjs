@@ -22,10 +22,32 @@ const SAMPLE_PERSONA = {
   over9000Quote: name => `OVER 9,000, ${name}!`,
 };
 
-test('resolveCoachApiUrl: skips /api/coach on static GitHub Pages, enables on Vercel/custom hosts', () => {
+test('resolveCoachApiUrl: skips /api/coach on static GitHub Pages, enables on Vercel/custom hosts, and normalizes bare origins', () => {
   assert.equal(resolveCoachApiUrl('xakhundx.github.io'), null);
   assert.equal(resolveCoachApiUrl('focus-arena.vercel.app'), '/api/coach');
   assert.equal(resolveCoachApiUrl('localhost'), '/api/coach');
+
+  const prevLS = globalThis.localStorage;
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k),
+  };
+  try {
+    store.set('pomodoro-coach-api-url', 'https://my-focus.vercel.app/');
+    assert.equal(resolveCoachApiUrl('xakhundx.github.io'), 'https://my-focus.vercel.app/api/coach');
+
+    store.set('pomodoro-coach-api-url', 'https://my-focus.vercel.app/api/coach');
+    assert.equal(resolveCoachApiUrl('xakhundx.github.io'), 'https://my-focus.vercel.app/api/coach');
+
+    // Reject unsafe schemes cleanly and fall back to host rules
+    store.set('pomodoro-coach-api-url', 'javascript:alert(1)');
+    assert.equal(resolveCoachApiUrl('xakhundx.github.io'), null);
+  } finally {
+    if (prevLS === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prevLS;
+  }
 });
 
 test('askGemini: uses live /api/coach reply when available on Vercel', async () => {

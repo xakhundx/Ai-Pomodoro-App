@@ -54,6 +54,7 @@ import {
   normalizeTasks,
   reorderTasks,
   resolveValidActiveTaskId,
+  restoreUndoTasks,
   setTaskPriority,
   sortTasksByPriority,
   toggleSubtaskItem,
@@ -787,12 +788,22 @@ function App() {
     () => localStorage.getItem('aiPersonality') || 'Mentor'
   );
 
+  // Enforce unlocked world ONLY when Pro/Owner/Bonus entitlement changes (never break Live Preview!)
+  const activeThemeIdRef = useRef(activeTheme.id);
+  activeThemeIdRef.current = activeTheme.id;
+  const isThemeUnlockedRef = useRef(isThemeUnlockedForUser);
+  isThemeUnlockedRef.current = isThemeUnlockedForUser;
+  const entitlementInitRef = useRef(false);
   useEffect(() => {
-    if (!isThemeUnlockedForUser(activeTheme.id)) {
+    if (!entitlementInitRef.current) {
+      entitlementInitRef.current = true;
+      return;
+    }
+    if (!isThemeUnlockedRef.current(activeThemeIdRef.current)) {
       setActiveTheme(PRESET_THEMES.dragonball);
       setAiPersonality(PRESET_THEMES.dragonball.personas[0].id);
     }
-  }, [isProMember, isOwner, claimedBonusThemeId, activeTheme.id, isThemeUnlockedForUser]);
+  }, [isProMember, isOwner, claimedBonusThemeId]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -805,7 +816,7 @@ function App() {
     localStorage.setItem('pomodoro-theme-prompt', activeTheme.interestPrompt);
   }, [activeTheme]);
 
-  // Tasks + Active Pinned Task + 5-Second Undo Toast State
+  // Tasks + Active Pinned Task + 5-Second Non-Destructive Undo Stack
   const [tasks, setTasks] = useState<Task[]>(() => {
     const saved = localStorage.getItem('pomodoro-tasks');
     if (!saved) return [];
@@ -821,8 +832,16 @@ function App() {
     return saved || null;
   });
 
-  const [undoPayload, setUndoPayload] = useState<UndoTaskPayload | null>(null);
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
+  const activeTaskIdRef = useRef(activeTaskId);
+  activeTaskIdRef.current = activeTaskId;
+
+  const [undoStack, setUndoStack] = useState<UndoTaskPayload[]>([]);
+  const undoStackRef = useRef(undoStack);
+  undoStackRef.current = undoStack;
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const undoPayload = undoStack.length > 0 ? undoStack[undoStack.length - 1] : null;
 
   useEffect(() => {
     localStorage.setItem('pomodoro-tasks', JSON.stringify(tasks));
@@ -842,44 +861,63 @@ function App() {
     };
   }, []);
 
-  const scheduleUndoToast = useCallback(
-    (kind: 'delete' | 'clear_all', label: string, prevTasks: Task[], prevActiveId: string | null) => {
-      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-      setUndoPayload({
+  const resetUndoTimeout = useCallback(() => {
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = setTimeout(() => {
+      setUndoStack([]);
+      undoTimerRef.current = null;
+    }, UNDO_TIMEOUT_MS);
+  }, []);
+
+  const pushUndoEntry = useCallback(
+    (entry: Omit<UndoTaskPayload, 'id' | 'expiresAt'>) => {
+      const fullEntry: UndoTaskPayload = {
+        ...entry,
         id: createId('undo'),
-        kind,
-        label,
-        previousTasks: prevTasks,
-        previousActiveTaskId: prevActiveId,
         expiresAt: Date.now() + UNDO_TIMEOUT_MS,
-      });
-      undoTimerRef.current = setTimeout(() => {
-        setUndoPayload(null);
-        undoTimerRef.current = null;
-      }, UNDO_TIMEOUT_MS);
+      };
+      setUndoStack(prev => [...prev.slice(-9), fullEntry]);
+      resetUndoTimeout();
     },
-    []
+    [resetUndoTimeout]
   );
 
   const handleUndoDelete = useCallback(() => {
-    if (!undoPayload) return;
+    const stack = undoStackRef.current;
+    if (stack.length === 0) return;
+    const latest = stack[stack.length - 1];
+    const remaining = stack.slice(0, -1);
+
     if (undoTimerRef.current) {
       clearTimeout(undoTimerRef.current);
       undoTimerRef.current = null;
     }
-    setTasks(undoPayload.previousTasks);
-    setActiveTaskId(
-      resolveValidActiveTaskId(undoPayload.previousTasks, undoPayload.previousActiveTaskId)
-    );
-    setUndoPayload(null);
-  }, [undoPayload]);
+
+    const restored = restoreUndoTasks(tasksRef.current, activeTaskIdRef.current, latest);
+    tasksRef.current = restored.tasks;
+    activeTaskIdRef.current = restored.activeTaskId;
+    setTasks(restored.tasks);
+    setActiveTaskId(restored.activeTaskId);
+
+    if (remaining.length > 0) {
+      const refreshed = remaining.map((item, idx) =>
+        idx === remaining.length - 1
+          ? { ...item, id: createId('undo'), expiresAt: Date.now() + UNDO_TIMEOUT_MS }
+          : item
+      );
+      setUndoStack(refreshed);
+      resetUndoTimeout();
+    } else {
+      setUndoStack([]);
+    }
+  }, [resetUndoTimeout]);
 
   const handleDismissUndo = useCallback(() => {
     if (undoTimerRef.current) {
       clearTimeout(undoTimerRef.current);
       undoTimerRef.current = null;
     }
-    setUndoPayload(null);
+    setUndoStack([]);
   }, []);
 
   const activeTask = useMemo(
@@ -1060,6 +1098,7 @@ function App() {
   }, [currentToast]);
 
   // AI Interaction Handler (Multi-Turn Chat Memory + Serverless /api/coach with seamless fallback)
+  const activeAiRequestsRef = useRef(0);
   const handleAIInteraction = useCallback(
     async (
       prompt: string,
@@ -1089,20 +1128,27 @@ function App() {
         setChatHistory(nextHistory);
       }
 
+      activeAiRequestsRef.current += 1;
       setIsTyping(true);
-      const currentSecs = timerRef.current?.getTimeLeft() ?? workDuration * 60 + workSecondsExtra;
-      const response = await askGemini(
-        clean,
-        overrideTasks || tasks,
-        { mode, timeLeft: currentSecs },
-        currentPersona,
-        userProfile?.nickname || assistantName,
-        overridePower ?? powerLevel,
-        nextHistory,
-        overrideActiveTaskId !== undefined ? overrideActiveTaskId : activeTaskId
-      );
-      appendAiChatMessage(response);
-      setIsTyping(false);
+      try {
+        const currentSecs = timerRef.current?.getTimeLeft() ?? workDuration * 60 + workSecondsExtra;
+        const response = await askGemini(
+          clean,
+          overrideTasks || tasks,
+          { mode, timeLeft: currentSecs },
+          currentPersona,
+          userProfile?.nickname || assistantName,
+          overridePower ?? powerLevel,
+          nextHistory,
+          overrideActiveTaskId !== undefined ? overrideActiveTaskId : activeTaskId
+        );
+        appendAiChatMessage(response);
+      } finally {
+        activeAiRequestsRef.current = Math.max(0, activeAiRequestsRef.current - 1);
+        if (activeAiRequestsRef.current === 0) {
+          setIsTyping(false);
+        }
+      }
     },
     [
       userProfile?.nickname,
@@ -1199,6 +1245,7 @@ function App() {
       const action = matchGlobalShortcut(e, {
         hasOpenOverlay,
         isEditingTimer: Boolean(timerRef.current?.isEditing()),
+        isShortcutsOpen: showShortcutsModal,
       });
       if (!action) return;
 
@@ -1328,21 +1375,29 @@ function App() {
 
   const handleDeleteTask = useCallback(
     (id: string) => {
-      const target = tasks.find(t => t.id === id);
-      if (!target) return;
-      const snapshot = tasks;
+      const originalIndex = tasks.findIndex(t => t.id === id);
+      if (originalIndex < 0) return;
+      const target = tasks[originalIndex];
       const prevActive = activeTaskId;
+      const wasPinned = prevActive === id;
       const nextTasks = tasks.filter(t => t.id !== id);
       setTasks(nextTasks);
-      if (activeTaskId === id) setActiveTaskId(null);
+      if (wasPinned) setActiveTaskId(null);
       if (hoveredTaskId === id) setHoveredTaskId(null);
 
       const safeLabel = isTasksPrivate
         ? 'Task deleted'
         : `Deleted "${target.text.slice(0, 32)}${target.text.length > 32 ? '…' : ''}"`;
-      scheduleUndoToast('delete', safeLabel, snapshot, prevActive);
+      pushUndoEntry({
+        kind: 'delete',
+        label: safeLabel,
+        deletedTask: target,
+        originalIndex,
+        wasPinned,
+        previousActiveTaskId: prevActive,
+      });
     },
-    [tasks, activeTaskId, hoveredTaskId, isTasksPrivate, scheduleUndoToast]
+    [tasks, activeTaskId, hoveredTaskId, isTasksPrivate, pushUndoEntry]
   );
 
   const handleClearAllTasks = useCallback(() => {
@@ -1353,16 +1408,16 @@ function App() {
     setActiveTaskId(null);
     setHoveredTaskId(null);
 
-    scheduleUndoToast(
-      'clear_all',
-      `Cleared ${snapshot.length} ${snapshot.length === 1 ? 'task' : 'tasks'}`,
-      snapshot,
-      prevActive
-    );
+    pushUndoEntry({
+      kind: 'clear_all',
+      label: `Cleared ${snapshot.length} ${snapshot.length === 1 ? 'task' : 'tasks'}`,
+      clearedTasks: snapshot,
+      previousActiveTaskId: prevActive,
+    });
     appendAiChatMessage(
       `Task list cleared clean, ${userProfile?.nickname || assistantName}! Ready for a fresh batch of objectives.`
     );
-  }, [tasks, activeTaskId, scheduleUndoToast, appendAiChatMessage, userProfile?.nickname, assistantName]);
+  }, [tasks, activeTaskId, pushUndoEntry, appendAiChatMessage, userProfile?.nickname, assistantName]);
 
   const handleResetPowerLevel = useCallback(() => {
     setPowerLevel(0);
@@ -1513,6 +1568,8 @@ function App() {
         localStorage.setItem('pomodoro-tasks', JSON.stringify(cleanTasks));
         if (snap.activeTaskId !== undefined) {
           setActiveTaskId(resolveValidActiveTaskId(cleanTasks, snap.activeTaskId || null));
+        } else {
+          setActiveTaskId(prev => resolveValidActiveTaskId(cleanTasks, prev));
         }
       }
       if (typeof snap.powerLevel === 'number') {
@@ -2007,12 +2064,18 @@ function App() {
       `— Exported from Focus Arena by ${APP_CONFIG.OWNER_NAME}`,
     ].join('\n');
 
-    navigator.clipboard.writeText(noteBody).then(() => {
-      setSyncSuccessMsg(
-        '✓ Structured checklist copied! Paste (Ctrl+V) directly into Microsoft OneNote or Notion!'
-      );
-      setTimeout(() => setSyncSuccessMsg(''), 4500);
-    });
+    navigator.clipboard
+      ?.writeText(noteBody)
+      .then(() => {
+        setSyncSuccessMsg(
+          '✓ Structured checklist copied! Paste (Ctrl+V) directly into Microsoft OneNote or Notion!'
+        );
+        setTimeout(() => setSyncSuccessMsg(''), 4500);
+      })
+      .catch(() => {
+        setSyncSuccessMsg('Please allow clipboard access and tap again to copy your checklist.');
+        setTimeout(() => setSyncSuccessMsg(''), 4000);
+      });
   }, [tasks, activeTheme.name, activeTheme.powerLabel, powerLevel, sessionReminderText]);
 
   const handleExportUsersCsv = useCallback(() => {
@@ -2079,6 +2142,21 @@ function App() {
       setIsLeftOpen(prev => !prev);
     }
   }, [isTasksExpanded]);
+
+  // Stable memoized UI handlers so React.memo prevents cross-panel re-renders
+  const handleOpenThemeModal = useCallback(() => setShowThemeModal(true), []);
+  const handleOpenStatsModal = useCallback(() => setShowStatsModal(true), []);
+  const handleOpenAchievementsModal = useCallback(() => setShowAchievementsModal(true), []);
+  const handleOpenUsersModal = useCallback(() => setShowUsersModal(true), []);
+  const handleOpenFeedbackModal = useCallback(() => setShowFeedbackModal(true), []);
+  const handleToggleMusicDock = useCallback(() => setShowMusicDock(prev => !prev), []);
+  const handleCloseMusicDock = useCallback(() => setShowMusicDock(false), []);
+  const handleOpenProModal = useCallback(() => setShowProModal(true), []);
+  const handleOpenShortcutsModal = useCallback(() => setShowShortcutsModal(true), []);
+  const handleRequestCompactExit = useCallback(() => setIsTasksExpanded(false), []);
+  const handleResetChat = useCallback(() => {
+    setChatHistory([createInitialGreetingTurn(currentPersona)]);
+  }, [createInitialGreetingTurn, currentPersona]);
 
   return (
     <div
@@ -2238,6 +2316,7 @@ function App() {
       {/* 5-Second Undo Protection Toast (Delete / Clear Tasks) */}
       <UndoToast
         undoPayload={undoPayload}
+        pendingCount={undoStack.length}
         onUndo={handleUndoDelete}
         onDismiss={handleDismissUndo}
       />
@@ -2264,23 +2343,23 @@ function App() {
         unreadAdminCount={unreadAdminCount}
         adminNotificationsCount={adminNotifications.length}
         onOpenAccount={handleOpenAccount}
-        onOpenTheme={() => setShowThemeModal(true)}
-        onOpenStats={() => setShowStatsModal(true)}
-        onOpenAchievements={() => setShowAchievementsModal(true)}
-        onOpenUsers={() => setShowUsersModal(true)}
-        onOpenFeedback={() => setShowFeedbackModal(true)}
+        onOpenTheme={handleOpenThemeModal}
+        onOpenStats={handleOpenStatsModal}
+        onOpenAchievements={handleOpenAchievementsModal}
+        onOpenUsers={handleOpenUsersModal}
+        onOpenFeedback={handleOpenFeedbackModal}
         onToggleTasksPrivacy={toggleTasksPrivacy}
         onToggleMusicButton={handleToggleMusicButton}
-        onToggleMusicDock={() => setShowMusicDock(prev => !prev)}
+        onToggleMusicDock={handleToggleMusicDock}
         onOpenReminderSync={handleOpenReminderSync}
-        onOpenPro={() => setShowProModal(true)}
+        onOpenPro={handleOpenProModal}
         onOpenAdminInbox={handleOpenAdminInbox}
       />
 
       {/* Persistent Floating Music & Focus Sounds Dock */}
       <MusicDock
         showMusicDock={showMusicDock}
-        onClose={() => setShowMusicDock(false)}
+        onClose={handleCloseMusicDock}
         isAnyMusicActive={isAnyMusicActive}
         spotifyConnected={spotifyConnected}
         spotifyLiveTrack={spotifyLiveTrack}
@@ -2379,7 +2458,7 @@ function App() {
           chatHistory={chatHistory}
           isTyping={isTyping}
           a11yReduceMotion={a11yReduceMotion}
-          onResetChat={() => setChatHistory([createInitialGreetingTurn(currentPersona)])}
+          onResetChat={handleResetChat}
           onSendMessage={handleSendCoachMessage}
           onToggleLeftPanel={handleToggleLeftPanel}
         />
@@ -2452,10 +2531,10 @@ function App() {
               onBreakDurationChange={setBreakDuration}
               onAutoStartChange={handleAutoStartChange}
               onSessionComplete={handleSessionComplete}
-              onRequestCompactExit={() => setIsTasksExpanded(false)}
+              onRequestCompactExit={handleRequestCompactExit}
               onPinTask={setActiveTaskId}
               onCompleteActiveTask={handleCompleteActiveTask}
-              onOpenShortcuts={() => setShowShortcutsModal(true)}
+              onOpenShortcuts={handleOpenShortcutsModal}
             />
 
             <TaskWorkspace

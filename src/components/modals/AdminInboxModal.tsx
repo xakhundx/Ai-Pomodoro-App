@@ -291,10 +291,13 @@ const AdminInboxModal: React.FC<AdminInboxModalProps> = ({
                   type="button"
                   className="task-action-btn"
                   onClick={() => {
-                    navigator.clipboard.writeText(getSpotifyRedirectUri()).then(() => {
-                      setCopiedRedirectUri(true);
-                      setTimeout(() => setCopiedRedirectUri(false), 2000);
-                    });
+                    navigator.clipboard
+                      ?.writeText(getSpotifyRedirectUri())
+                      .then(() => {
+                        setCopiedRedirectUri(true);
+                        setTimeout(() => setCopiedRedirectUri(false), 2000);
+                      })
+                      .catch(() => {});
                   }}
                 >
                   {copiedRedirectUri ? '✓ Copied' : 'Copy'}

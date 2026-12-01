@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import coachHandler, {
   buildGeminiCoachPayload,
+  extractGeminiReplyText,
   sanitizeCoachRequest,
 } from '../api/coach.js';
 import legacyGeminiHandler from '../api/gemini.js';
@@ -270,4 +271,56 @@ test('api/gemini: deprecated open proxy returns 410 pointing to /api/coach', () 
   legacyGeminiHandler({ method: 'POST', body: { contents: [] } }, res);
   assert.equal(res.statusCode, 410);
   assert.equal(res.body.fallback, true);
+});
+
+test('api/coach: disables Gemini 2.5 Flash thinking budget, strips thought parts, parses string JSON body, and preserves prior user history', async () => {
+  const stringParsed = sanitizeCoachRequest(JSON.stringify({ prompt: 'Second question', history: [{ sender: 'user', text: 'First context' }] }));
+  assert.equal(stringParsed.error, undefined);
+  assert.equal(stringParsed.data.prompt, 'Second question');
+
+  const payload = buildGeminiCoachPayload(stringParsed.data, 'gemini-2.5-flash');
+  assert.deepEqual(payload.generationConfig.thinkingConfig, { thinkingBudget: 0 });
+  assert.ok(payload.generationConfig.maxOutputTokens >= 400);
+  // Prior user turn must NOT be overwritten when prompt differs
+  assert.equal(payload.contents.length, 1);
+  assert.equal(payload.contents[0].parts[0].text, 'First context\nSecond question');
+
+  // Thought summary parts must never leak into the visible coach reply
+  const extracted = extractGeminiReplyText({
+    candidates: [
+      {
+        content: {
+          parts: [
+            { thought: true, text: 'Internal chain of thought that should stay hidden.' },
+            { text: 'Lock in and finish your top task!' },
+          ],
+        },
+      },
+    ],
+  });
+  assert.equal(extracted, 'Lock in and finish your top task!');
+
+  // Thought-only response must be treated as empty reply (502 fallback)
+  const prevKey = process.env.GEMINI_API_KEY;
+  const prevFetch = globalThis.fetch;
+  process.env.GEMINI_API_KEY = 'secret-test-key';
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    async json() {
+      return {
+        candidates: [{ content: { parts: [{ thought: true, text: 'Only internal thoughts' }] } }],
+      };
+    },
+  });
+  try {
+    const res = createMockRes();
+    await coachHandler({ method: 'POST', body: JSON.stringify({ prompt: 'Hi' }) }, res);
+    assert.equal(res.statusCode, 502);
+    assert.equal(res.body.fallback, true);
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prevKey;
+  }
 });

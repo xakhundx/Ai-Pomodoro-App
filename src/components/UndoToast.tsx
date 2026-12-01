@@ -3,11 +3,17 @@ import type { UndoTaskPayload } from '../types/app';
 
 interface UndoToastProps {
   undoPayload: UndoTaskPayload | null;
+  pendingCount?: number;
   onUndo: () => void;
   onDismiss: () => void;
 }
 
-const UndoToast: React.FC<UndoToastProps> = ({ undoPayload, onUndo, onDismiss }) => {
+const UndoToast: React.FC<UndoToastProps> = ({
+  undoPayload,
+  pendingCount = 0,
+  onUndo,
+  onDismiss,
+}) => {
   if (!undoPayload) return null;
 
   return (
@@ -19,7 +25,10 @@ const UndoToast: React.FC<UndoToastProps> = ({ undoPayload, onUndo, onDismiss })
       aria-atomic="true"
     >
       <div className="undo-toast-row">
-        <span className="undo-toast-label">🗑️ {undoPayload.label}</span>
+        <span className="undo-toast-label">
+          🗑️ {undoPayload.label}
+          {pendingCount > 1 ? ` (${pendingCount} actions)` : ''}
+        </span>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
           <button
             type="button"

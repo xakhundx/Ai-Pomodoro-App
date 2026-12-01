@@ -79,6 +79,7 @@ const MusicDock: React.FC<MusicDockProps> = ({
       role="dialog"
       aria-label="Music and Focus Sounds"
       aria-hidden={!showMusicDock}
+      inert={!showMusicDock}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
         <div>

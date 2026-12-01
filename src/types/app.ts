@@ -78,7 +78,10 @@ export interface UndoTaskPayload {
   id: string;
   kind: 'delete' | 'clear_all';
   label: string;
-  previousTasks: Task[];
+  deletedTask?: Task;
+  originalIndex?: number;
+  wasPinned?: boolean;
+  clearedTasks?: Task[];
   previousActiveTaskId: string | null;
   expiresAt: number;
 }

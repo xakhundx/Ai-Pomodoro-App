@@ -221,6 +221,7 @@ const AiCoachPanel: React.FC<AiCoachPanelProps> = ({
           <button
             type="button"
             className="theme-chip"
+            disabled={isTyping}
             style={{ fontSize: '0.71rem', padding: '0.3rem 0.6rem' }}
             onClick={() => onSendMessage('How should I start and organize my tasks?')}
           >
@@ -229,6 +230,7 @@ const AiCoachPanel: React.FC<AiCoachPanelProps> = ({
           <button
             type="button"
             className="theme-chip"
+            disabled={isTyping}
             style={{ fontSize: '0.71rem', padding: '0.3rem 0.6rem' }}
             onClick={() => onSendMessage('Break down my top task step by step')}
           >
@@ -237,6 +239,7 @@ const AiCoachPanel: React.FC<AiCoachPanelProps> = ({
           <button
             type="button"
             className="theme-chip"
+            disabled={isTyping}
             style={{ fontSize: '0.71rem', padding: '0.3rem 0.6rem' }}
             onClick={() => onSendMessage('Motivate me to stay locked in!')}
           >
@@ -245,6 +248,7 @@ const AiCoachPanel: React.FC<AiCoachPanelProps> = ({
           <button
             type="button"
             className="theme-chip"
+            disabled={isTyping}
             style={{ fontSize: '0.71rem', padding: '0.3rem 0.6rem' }}
             onClick={() =>
               onSendMessage('Tell me some cool lore or a fun fact about your world!')

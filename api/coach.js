@@ -20,7 +20,15 @@ function clampString(val, maxLen) {
 }
 
 export function sanitizeCoachRequest(body) {
-  const safeBody = body && typeof body === 'object' ? body : {};
+  let parsedBody = body;
+  if (typeof parsedBody === 'string') {
+    try {
+      parsedBody = JSON.parse(parsedBody);
+    } catch {
+      parsedBody = {};
+    }
+  }
+  const safeBody = parsedBody && typeof parsedBody === 'object' ? parsedBody : {};
   const prompt = clampString(safeBody.prompt, MAX_PROMPT_LENGTH);
   if (!prompt) {
     return { error: 'Prompt is required.' };
@@ -101,7 +109,7 @@ export function sanitizeCoachRequest(body) {
   };
 }
 
-export function buildGeminiCoachPayload(data) {
+export function buildGeminiCoachPayload(data, model = 'gemini-2.5-flash') {
   const { prompt, persona, userNickname, powerLevel, timerState, tasks, activeTaskId, history } = data;
 
   const mins = Math.floor(timerState.timeLeft / 60);
@@ -160,14 +168,26 @@ RULES:
     }
   }
 
-  // Ensure the latest user prompt is present as the final user turn
+  // Ensure the latest user prompt is present as the final user turn without overwriting prior user context
   const lastTurn = contents[contents.length - 1];
-  if (!lastTurn || lastTurn.role !== 'user' || lastTurn.parts[0].text !== prompt) {
-    if (lastTurn && lastTurn.role === 'user') {
-      lastTurn.parts[0].text = prompt;
-    } else {
-      contents.push({ role: 'user', parts: [{ text: prompt }] });
+  if (!lastTurn || lastTurn.role !== 'user') {
+    contents.push({ role: 'user', parts: [{ text: prompt }] });
+  } else {
+    const currentText = lastTurn.parts[0].text;
+    if (currentText !== prompt && !currentText.endsWith(`\n${prompt}`)) {
+      lastTurn.parts[0].text = `${currentText}\n${prompt}`;
     }
+  }
+
+  const generationConfig = {
+    temperature: 0.85,
+    topP: 0.92,
+    maxOutputTokens: 420,
+  };
+
+  // Disable thinking budget on Gemini 2.5 Flash so reasoning tokens never starve short coach replies
+  if (/^gemini-2\.5-flash/i.test(model)) {
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
   }
 
   return {
@@ -175,12 +195,18 @@ RULES:
       parts: [{ text: systemText }],
     },
     contents,
-    generationConfig: {
-      temperature: 0.85,
-      topP: 0.92,
-      maxOutputTokens: 280,
-    },
+    generationConfig,
   };
+}
+
+export function extractGeminiReplyText(data) {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return '';
+  return parts
+    .filter(p => !p?.thought && typeof p?.text === 'string')
+    .map(p => p.text)
+    .join('')
+    .trim();
 }
 
 export default async function handler(req, res) {
@@ -209,8 +235,12 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: parsed.error, fallback: true });
   }
 
-  const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').replace(/[^a-zA-Z0-9._-]/g, '');
-  const payload = buildGeminiCoachPayload(parsed.data);
+  const sanitizedModel = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').replace(
+    /[^a-zA-Z0-9._-]/g,
+    ''
+  );
+  const model = sanitizedModel || 'gemini-2.5-flash';
+  const payload = buildGeminiCoachPayload(parsed.data, model);
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -231,19 +261,14 @@ export default async function handler(req, res) {
 
     const data = await response.json().catch(() => null);
     if (!response.ok) {
-      return res.status(response.status >= 500 ? 502 : response.status).json({
-        error: data?.error?.message || 'Upstream AI service error.',
+      const safeStatus = response.status === 429 ? 429 : 502;
+      return res.status(safeStatus).json({
+        error: 'Upstream AI service error.',
         fallback: true,
       });
     }
 
-    const parts = data?.candidates?.[0]?.content?.parts;
-    const reply = Array.isArray(parts)
-      ? parts
-          .map(p => (typeof p?.text === 'string' ? p.text : ''))
-          .join('')
-          .trim()
-      : '';
+    const reply = extractGeminiReplyText(data);
 
     if (!reply) {
       return res.status(502).json({

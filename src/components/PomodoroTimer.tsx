@@ -110,21 +110,31 @@ const PomodoroTimer = forwardRef<PomodoroTimerHandle, PomodoroTimerProps>(
       onSessionComplete,
     };
 
-    // Sync timeLeft when cloud sync or external duration changes while paused & not editing
+    // Sync timeLeft ONLY when the active mode's own duration changes externally (e.g. cloud sync)
+    // and NOT when the user explicitly edited the clock inline or edited the inactive mode's duration.
     const prevDurationsRef = useRef({ workDuration, workSecondsExtra, breakDuration });
+    const skipNextDurationSyncRef = useRef(false);
     useEffect(() => {
       const prev = prevDurationsRef.current;
-      const changed =
-        prev.workDuration !== workDuration ||
-        prev.workSecondsExtra !== workSecondsExtra ||
-        prev.breakDuration !== breakDuration;
+      const workChanged =
+        prev.workDuration !== workDuration || prev.workSecondsExtra !== workSecondsExtra;
+      const breakChanged = prev.breakDuration !== breakDuration;
       prevDurationsRef.current = { workDuration, workSecondsExtra, breakDuration };
 
-      if (changed && !isRunning && !isEditingTimer) {
-        if (mode === 'Work') {
-          setTimeLeft(Math.max(1, workDuration * 60 + workSecondsExtra));
-        } else {
-          setTimeLeft(Math.max(1, breakDuration * 60));
+      if (skipNextDurationSyncRef.current) {
+        skipNextDurationSyncRef.current = false;
+        return;
+      }
+
+      if (!isRunning && !isEditingTimer) {
+        if (mode === 'Work' && workChanged) {
+          const next = Math.max(1, workDuration * 60 + workSecondsExtra);
+          setTimeLeft(next);
+          timeLeftRef.current = next;
+        } else if (mode === 'Break' && breakChanged) {
+          const next = Math.max(1, breakDuration * 60);
+          setTimeLeft(next);
+          timeLeftRef.current = next;
         }
       }
     }, [workDuration, workSecondsExtra, breakDuration, isRunning, isEditingTimer, mode]);
@@ -259,10 +269,19 @@ const PomodoroTimer = forwardRef<PomodoroTimerHandle, PomodoroTimerProps>(
       setTimeLeft(totalSecs);
       timeLeftRef.current = totalSecs;
       if (mode === 'Work') {
-        onWorkDurationChange(Math.floor(totalSecs / 60));
-        onWorkSecondsChange(totalSecs % 60);
-      } else {
-        onBreakDurationChange(Math.max(1, Math.floor(totalSecs / 60)));
+        const nextMins = Math.floor(totalSecs / 60);
+        const nextSecs = totalSecs % 60;
+        if (nextMins !== workDuration || nextSecs !== workSecondsExtra) {
+          skipNextDurationSyncRef.current = true;
+        }
+        onWorkDurationChange(nextMins);
+        onWorkSecondsChange(nextSecs);
+      } else if (totalSecs >= 60) {
+        const nextBreak = Math.floor(totalSecs / 60);
+        if (nextBreak !== breakDuration) {
+          skipNextDurationSyncRef.current = true;
+        }
+        onBreakDurationChange(nextBreak);
       }
     };
 
@@ -274,6 +293,9 @@ const PomodoroTimer = forwardRef<PomodoroTimerHandle, PomodoroTimerProps>(
       setTimeLeft(total);
       timeLeftRef.current = total;
       if (mode === 'Work') {
+        if (mins !== workDuration || secs !== workSecondsExtra) {
+          skipNextDurationSyncRef.current = true;
+        }
         onWorkDurationChange(mins);
         onWorkSecondsChange(secs);
       }
@@ -788,10 +810,20 @@ const PomodoroTimer = forwardRef<PomodoroTimerHandle, PomodoroTimerProps>(
           </div>
         ) : (
           <div
+            role={isRunning ? undefined : 'button'}
+            tabIndex={isRunning ? undefined : 0}
+            aria-label={isRunning ? undefined : `Timer ${mins} minutes ${secs} seconds. Press Enter to edit.`}
             onClick={handleTimerClick}
+            onKeyDown={e => {
+              if (!isRunning && e.key === 'Enter') {
+                e.preventDefault();
+                handleTimerClick();
+              }
+            }}
             style={{
               textAlign: 'center',
               cursor: isRunning ? 'default' : 'pointer',
+              borderRadius: '12px',
             }}
             title={isRunning ? '' : 'Click to edit Minutes & Seconds (e.g. 5 sec)'}
           >

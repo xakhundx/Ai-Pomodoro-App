@@ -12,6 +12,7 @@ import {
   normalizeTasks,
   reorderTasks,
   resolveValidActiveTaskId,
+  restoreUndoTasks,
   setTaskPriority,
   sortTasksByPriority,
   toggleSubtaskItem,
@@ -201,4 +202,68 @@ test('keyboard shortcuts: typing targets, interactive buttons, modifiers, overla
     matchGlobalShortcut({ key: 'Escape', target: inputTarget }, { hasOpenOverlay: true }),
     'escape'
   );
+
+  // Checkboxes and sliders allow P/E/? while keeping Space native to the control
+  const checkboxTarget = { tagName: 'INPUT', type: 'checkbox' };
+  const rangeTarget = { tagName: 'INPUT', type: 'range' };
+  assert.equal(isTypingTarget(checkboxTarget), false);
+  assert.equal(isTypingTarget(rangeTarget), false);
+  assert.equal(isInteractiveControlTarget(checkboxTarget), true);
+  assert.equal(matchGlobalShortcut({ key: 'p', target: checkboxTarget }, openCtx), 'toggle_privacy');
+  assert.equal(matchGlobalShortcut({ key: 'e', target: rangeTarget }, openCtx), 'toggle_expand');
+  assert.equal(matchGlobalShortcut({ key: ' ', code: 'Space', target: checkboxTarget }, openCtx), null);
+
+  // ? must NOT open ShortcutsModal on top of another unrelated modal, but CAN close ShortcutsModal itself
+  assert.equal(
+    matchGlobalShortcut({ key: '?', target: bodyTarget }, { hasOpenOverlay: true, isShortcutsOpen: false }),
+    null
+  );
+  assert.equal(
+    matchGlobalShortcut({ key: '?', target: bodyTarget }, { hasOpenOverlay: true, isShortcutsOpen: true }),
+    'toggle_shortcuts_help'
+  );
+  // IME composing must be ignored
+  assert.equal(
+    matchGlobalShortcut({ key: 'p', isComposing: true, target: bodyTarget }, openCtx),
+    null
+  );
+});
+
+test('restoreUndoTasks: non-destructively restores deleted/cleared tasks without wiping subsequent edits', () => {
+  const t1 = { id: 't1', text: 'Task One', completed: false };
+  const t2Edited = { id: 't2', text: 'Task Two (edited)', completed: true };
+  const t3Added = { id: 't3', text: 'Task Three', completed: false };
+
+  // User deleted t1 (was pinned at index 0), then edited t2 and added t3, then clicked Undo
+  const restoredSingle = restoreUndoTasks([t2Edited, t3Added], null, {
+    id: 'u1',
+    kind: 'delete',
+    label: 'Deleted "Task One"',
+    deletedTask: t1,
+    originalIndex: 0,
+    wasPinned: true,
+    previousActiveTaskId: 't1',
+    expiresAt: Date.now() + 5000,
+  });
+  assert.deepEqual(
+    restoredSingle.tasks.map(t => t.id),
+    ['t1', 't2', 't3']
+  );
+  assert.equal(restoredSingle.tasks[1].text, 'Task Two (edited)');
+  assert.equal(restoredSingle.activeTaskId, 't1');
+
+  // Clear All undo preserves any new task added before Undo was clicked
+  const restoredClear = restoreUndoTasks([t3Added], null, {
+    id: 'u2',
+    kind: 'clear_all',
+    label: 'Cleared 2 tasks',
+    clearedTasks: [t1, t2Edited],
+    previousActiveTaskId: 't1',
+    expiresAt: Date.now() + 5000,
+  });
+  assert.deepEqual(
+    restoredClear.tasks.map(t => t.id),
+    ['t1', 't2', 't3']
+  );
+  assert.equal(restoredClear.activeTaskId, 't1');
 });

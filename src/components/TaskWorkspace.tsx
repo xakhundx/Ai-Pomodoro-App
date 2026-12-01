@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_CONFIG } from '../config/appConfig';
 import { useVoiceDictation } from '../hooks/useVoiceDictation';
 import type { Task, TaskPriority } from '../types/app';
@@ -72,10 +72,24 @@ const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
   const [draggedTaskIndex, setDraggedTaskIndex] = useState<number | null>(null);
   const [dragOverTaskIndex, setDragOverTaskIndex] = useState<number | null>(null);
 
-  // Mobile Touch Drag state (strictly bound to the ⋮⋮ grip handle so scrolling works normally!)
+  // Mobile Touch Drag state (strictly bound to the ⋮⋮ grip handle with synchronous non-passive window listeners!)
   const [touchDragIndex, setTouchDragIndex] = useState<number | null>(null);
   const [touchDropIndex, setTouchDropIndex] = useState<number | null>(null);
   const touchDragRef = useRef<{ from: number | null; to: number | null }>({ from: null, to: null });
+  const touchCleanupRef = useRef<(() => void) | null>(null);
+  const onReorderTasksRef = useRef(onReorderTasks);
+  useEffect(() => {
+    onReorderTasksRef.current = onReorderTasks;
+  }, [onReorderTasks]);
+
+  useEffect(() => {
+    return () => {
+      if (touchCleanupRef.current) {
+        touchCleanupRef.current();
+        touchCleanupRef.current = null;
+      }
+    };
+  }, []);
 
   const taskInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -110,12 +124,15 @@ const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
 
   const handleCopyTask = (e: React.MouseEvent, task: Task) => {
     e.stopPropagation();
-    navigator.clipboard.writeText(task.text).then(() => {
-      setCopiedTaskId(task.id);
-      setTimeout(() => {
-        setCopiedTaskId(prev => (prev === task.id ? null : prev));
-      }, 1800);
-    });
+    navigator.clipboard
+      ?.writeText(task.text)
+      .then(() => {
+        setCopiedTaskId(task.id);
+        setTimeout(() => {
+          setCopiedTaskId(prev => (prev === task.id ? null : prev));
+        }, 1800);
+      })
+      .catch(() => {});
   };
 
   const toggleSubtaskDrawer = (taskId: string) => {
@@ -131,7 +148,12 @@ const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
   };
 
   // Desktop Drag & Drop
-  const handleDragStart = (realIndex: number) => {
+  const handleDragStart = (e: React.DragEvent<HTMLLIElement>, realIndex: number) => {
+    const targetTag = (e.target as HTMLElement | null)?.tagName;
+    if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') {
+      e.preventDefault();
+      return;
+    }
     setDraggedTaskIndex(realIndex);
     onHoverTaskId(null);
   };
@@ -158,25 +180,30 @@ const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
     setDragOverTaskIndex(null);
   };
 
-  // Mobile Touch Drag on ⋮⋮ handle
+  // Mobile Touch Drag on ⋮⋮ handle (uses native non-passive window listeners to prevent scroll/pull-to-refresh cleanly)
   const handleTouchStartHandle = (e: React.TouchEvent, realIndex: number) => {
     if (isTasksPrivate) return;
     e.stopPropagation();
+
+    if (touchCleanupRef.current) {
+      touchCleanupRef.current();
+      touchCleanupRef.current = null;
+    }
+
     touchDragRef.current = { from: realIndex, to: realIndex };
     setTouchDragIndex(realIndex);
     setTouchDropIndex(realIndex);
     onHoverTaskId(null);
-  };
 
-  const handleTouchMoveHandle = (e: React.TouchEvent) => {
-    if (touchDragRef.current.from === null) return;
-    const touch = e.touches[0];
-    if (!touch) return;
-    if (e.cancelable) e.preventDefault();
+    const onWindowTouchMove = (ev: TouchEvent) => {
+      if (touchDragRef.current.from === null) return;
+      const touch = ev.touches[0];
+      if (!touch) return;
+      if (ev.cancelable) ev.preventDefault();
 
-    // Auto-scroll task list near top/bottom edges
-    const listEl = listRef.current;
-    if (listEl) {
+      const listEl = listRef.current;
+      if (!listEl) return;
+
       const listRect = listEl.getBoundingClientRect();
       if (touch.clientY < listRect.top + 44) {
         listEl.scrollTop -= 12;
@@ -184,7 +211,6 @@ const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
         listEl.scrollTop += 12;
       }
 
-      // Detect target row reliably by Y coordinate (works even if finger drifts horizontally)
       const items = listEl.querySelectorAll<HTMLLIElement>('li[data-task-real-index]');
       let foundIndex: number | null = null;
       for (const item of items) {
@@ -211,17 +237,37 @@ const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
         touchDragRef.current.to = foundIndex;
         setTouchDropIndex(foundIndex);
       }
-    }
-  };
+    };
 
-  const handleTouchEndHandle = () => {
-    const { from, to } = touchDragRef.current;
-    touchDragRef.current = { from: null, to: null };
-    setTouchDragIndex(null);
-    setTouchDropIndex(null);
-    if (from !== null && to !== null && from !== to) {
-      onReorderTasks(from, to);
-    }
+    const detach = () => {
+      window.removeEventListener('touchmove', onWindowTouchMove);
+      window.removeEventListener('touchend', onWindowTouchEnd);
+      window.removeEventListener('touchcancel', onWindowTouchCancel);
+      touchCleanupRef.current = null;
+    };
+
+    const onWindowTouchEnd = () => {
+      const { from, to } = touchDragRef.current;
+      touchDragRef.current = { from: null, to: null };
+      setTouchDragIndex(null);
+      setTouchDropIndex(null);
+      detach();
+      if (from !== null && to !== null && from !== to) {
+        onReorderTasksRef.current(from, to);
+      }
+    };
+
+    const onWindowTouchCancel = () => {
+      touchDragRef.current = { from: null, to: null };
+      setTouchDragIndex(null);
+      setTouchDropIndex(null);
+      detach();
+    };
+
+    window.addEventListener('touchmove', onWindowTouchMove, { passive: false });
+    window.addEventListener('touchend', onWindowTouchEnd);
+    window.addEventListener('touchcancel', onWindowTouchCancel);
+    touchCleanupRef.current = detach;
   };
 
   const activeNewPriMeta = newTaskPriority ? PRIORITY_META[newTaskPriority] : null;
@@ -500,7 +546,7 @@ const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
               } ${isDropTarget ? 'task-drop-target' : ''}`}
               style={{ opacity: task.completed ? 0.68 : 1 }}
               draggable={!isTasksPrivate}
-              onDragStart={() => handleDragStart(realIndex)}
+              onDragStart={e => handleDragStart(e, realIndex)}
               onDragOver={e => {
                 e.preventDefault();
                 if (dragOverTaskIndex !== realIndex) setDragOverTaskIndex(realIndex);
@@ -508,7 +554,11 @@ const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
               onDrop={() => handleDrop(realIndex)}
               onDragEnd={handleDragEnd}
               onMouseEnter={() => {
-                if (!isTasksPrivate && !isTasksExpanded) onHoverTaskId(task.id);
+                if (!isTasksPrivate && !isTasksExpanded && task.text.length > 24) {
+                  onHoverTaskId(task.id);
+                } else {
+                  onHoverTaskId(null);
+                }
               }}
             >
               {/* Main Task Row */}
@@ -518,22 +568,26 @@ const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
                   title="Drag or touch-drag to reorder task"
                   aria-hidden="true"
                   onTouchStart={e => handleTouchStartHandle(e, realIndex)}
-                  onTouchMove={handleTouchMoveHandle}
-                  onTouchEnd={handleTouchEndHandle}
-                  onTouchCancel={handleTouchEndHandle}
                 >
                   ⋮⋮
                 </span>
                 <input
                   type="checkbox"
                   className="task-checkbox"
-                  aria-label={`Mark "${task.text}" as ${task.completed ? 'not done' : 'completed'}`}
+                  aria-label={
+                    isTasksPrivate
+                      ? `Mark hidden task as ${task.completed ? 'not done' : 'completed'}`
+                      : `Mark "${task.text}" as ${task.completed ? 'not done' : 'completed'}`
+                  }
                   checked={task.completed}
                   onChange={() => onToggleTask(task.id, task.text, task.completed)}
                 />
                 {isTasksExpanded ? (
                   <textarea
-                    rows={Math.max(1, Math.min(4, Math.ceil(task.text.length / 58)))}
+                    rows={Math.max(
+                      1,
+                      Math.min(5, Math.max(task.text.split('\n').length, Math.ceil(task.text.length / 58)))
+                    )}
                     className="task-privacy-text task-expanded-textarea"
                     aria-label="Edit task text"
                     value={task.text}
@@ -588,7 +642,7 @@ const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
                 <button
                   type="button"
                   className="outline task-delete-btn"
-                  aria-label={`Delete task: ${task.text}`}
+                  aria-label={isTasksPrivate ? 'Delete hidden task' : `Delete task: ${task.text}`}
                   style={{
                     padding: '4px 8px',
                     fontSize: '0.78rem',
@@ -740,7 +794,11 @@ const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
                       <input
                         type="checkbox"
                         className="subtask-checkbox"
-                        aria-label={`Mark step "${sub.text}" as ${sub.completed ? 'not done' : 'done'}`}
+                        aria-label={
+                          isTasksPrivate
+                            ? `Hidden checklist step (${sub.completed ? 'done' : 'not done'})`
+                            : `Mark step "${sub.text}" as ${sub.completed ? 'not done' : 'done'}`
+                        }
                         checked={sub.completed}
                         disabled={isTasksPrivate}
                         onChange={() => onToggleSubtask(task.id, sub.id)}
@@ -760,9 +818,12 @@ const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
                       <button
                         type="button"
                         className="subtask-del-btn"
-                        aria-label={`Remove step: ${sub.text}`}
+                        aria-label={
+                          isTasksPrivate ? 'Remove step (hidden in privacy mode)' : `Remove step: ${sub.text}`
+                        }
+                        disabled={isTasksPrivate}
                         onClick={() => onDeleteSubtask(task.id, sub.id)}
-                        title="Remove step"
+                        title={isTasksPrivate ? 'Reveal tasks to remove steps' : 'Remove step'}
                       >
                         ✕
                       </button>

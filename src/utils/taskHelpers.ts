@@ -1,4 +1,10 @@
-import type { GlobalShortcutAction, Subtask, Task, TaskPriority } from '../types/app';
+import type {
+  GlobalShortcutAction,
+  Subtask,
+  Task,
+  TaskPriority,
+  UndoTaskPayload,
+} from '../types/app';
 
 const PRIORITY_CYCLE: (TaskPriority | undefined)[] = [undefined, 'high', 'medium', 'low'];
 
@@ -208,20 +214,101 @@ export function resolveValidActiveTaskId(tasks: Task[], activeTaskId: string | n
   return tasks.some(t => t.id === activeTaskId && !t.completed) ? activeTaskId : null;
 }
 
+/**
+ * Non-destructively restores an undo payload without wiping out tasks added or edited
+ * after the deletion occurred.
+ */
+export function restoreUndoTasks(
+  currentTasks: Task[],
+  currentActiveTaskId: string | null,
+  payload: UndoTaskPayload
+): { tasks: Task[]; activeTaskId: string | null } {
+  if (payload.kind === 'delete' && payload.deletedTask) {
+    const exists = currentTasks.some(t => t.id === payload.deletedTask!.id);
+    const nextTasks = exists
+      ? currentTasks
+      : (() => {
+          const insertAt = Math.max(
+            0,
+            Math.min(payload.originalIndex ?? currentTasks.length, currentTasks.length)
+          );
+          const copy = [...currentTasks];
+          copy.splice(insertAt, 0, payload.deletedTask!);
+          return copy;
+        })();
+
+    const candidateActiveId =
+      !currentActiveTaskId && payload.wasPinned
+        ? payload.deletedTask.id
+        : currentActiveTaskId;
+
+    return {
+      tasks: nextTasks,
+      activeTaskId: resolveValidActiveTaskId(nextTasks, candidateActiveId),
+    };
+  }
+
+  if (payload.kind === 'clear_all' && Array.isArray(payload.clearedTasks)) {
+    const restoredIds = new Set(payload.clearedTasks.map(t => t.id));
+    const newlyAdded = currentTasks.filter(t => !restoredIds.has(t.id));
+    const nextTasks = [...payload.clearedTasks, ...newlyAdded];
+    const candidateActiveId = currentActiveTaskId || payload.previousActiveTaskId;
+    return {
+      tasks: nextTasks,
+      activeTaskId: resolveValidActiveTaskId(nextTasks, candidateActiveId),
+    };
+  }
+
+  return {
+    tasks: currentTasks,
+    activeTaskId: resolveValidActiveTaskId(currentTasks, currentActiveTaskId),
+  };
+}
+
+const NON_TYPING_INPUT_TYPES = new Set([
+  'checkbox',
+  'radio',
+  'range',
+  'button',
+  'submit',
+  'reset',
+  'color',
+  'image',
+  'file',
+]);
+
 export interface ShortcutTargetLike {
   tagName?: string;
+  type?: string;
   isContentEditable?: boolean;
   getAttribute?: (name: string) => string | null;
   closest?: (selector: string) => unknown;
+}
+
+function getInputType(target: ShortcutTargetLike): string {
+  const raw =
+    typeof target.type === 'string' && target.type
+      ? target.type
+      : typeof target.getAttribute === 'function'
+      ? target.getAttribute('type') || 'text'
+      : 'text';
+  return raw.toLowerCase();
 }
 
 export function isTypingTarget(target: ShortcutTargetLike | null | undefined): boolean {
   if (!target) return false;
   if (target.isContentEditable) return true;
   const tag = (target.tagName || '').toUpperCase();
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (tag === 'INPUT') {
+    return !NON_TYPING_INPUT_TYPES.has(getInputType(target));
+  }
   if (typeof target.closest === 'function') {
-    if (target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) {
+    if (target.closest('textarea, select, [contenteditable="true"], [contenteditable=""]')) {
+      return true;
+    }
+    const inputEl = target.closest('input') as ShortcutTargetLike | null;
+    if (inputEl && !NON_TYPING_INPUT_TYPES.has(getInputType(inputEl))) {
       return true;
     }
   }
@@ -232,13 +319,23 @@ export function isInteractiveControlTarget(target: ShortcutTargetLike | null | u
   if (isTypingTarget(target)) return true;
   if (!target) return false;
   const tag = (target.tagName || '').toUpperCase();
-  if (tag === 'BUTTON' || tag === 'A') return true;
+  if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT') return true;
   const role = typeof target.getAttribute === 'function' ? target.getAttribute('role') : null;
-  if (role === 'button' || role === 'checkbox' || role === 'switch' || role === 'menuitem') {
+  if (
+    role === 'button' ||
+    role === 'checkbox' ||
+    role === 'switch' ||
+    role === 'menuitem' ||
+    role === 'slider'
+  ) {
     return true;
   }
   if (typeof target.closest === 'function') {
-    if (target.closest('button, a, [role="button"], [role="checkbox"], [role="switch"]')) {
+    if (
+      target.closest(
+        'button, a, input, [role="button"], [role="checkbox"], [role="switch"], [role="slider"]'
+      )
+    ) {
       return true;
     }
   }
@@ -252,12 +349,14 @@ export interface ShortcutEventLike {
   metaKey?: boolean;
   altKey?: boolean;
   repeat?: boolean;
+  isComposing?: boolean;
   target?: ShortcutTargetLike | null;
 }
 
 export interface ShortcutContext {
   hasOpenOverlay: boolean;
   isEditingTimer?: boolean;
+  isShortcutsOpen?: boolean;
 }
 
 /**
@@ -266,12 +365,16 @@ export interface ShortcutContext {
  * - Space starts/pauses timer only when NOT typing, NOT focused on a button/control (avoids double-toggle & preserves a11y), and no modal/overlay is open.
  * - P toggles Task Privacy Screen when not typing and no modal is open.
  * - E toggles Expanded Task Bar when not typing and no modal is open.
- * - ? toggles the Keyboard Shortcuts help sheet when not typing.
+ * - ? toggles the Keyboard Shortcuts help sheet when not typing and no OTHER modal is open.
  */
 export function matchGlobalShortcut(
   event: ShortcutEventLike,
   ctx: ShortcutContext
 ): GlobalShortcutAction {
+  if (event.isComposing) {
+    return null;
+  }
+
   if (event.key === 'Escape') {
     return 'escape';
   }
@@ -285,7 +388,11 @@ export function matchGlobalShortcut(
   }
 
   if (event.key === '?') {
-    return 'toggle_shortcuts_help';
+    if (ctx.isEditingTimer) return null;
+    if (!ctx.hasOpenOverlay || ctx.isShortcutsOpen) {
+      return 'toggle_shortcuts_help';
+    }
+    return null;
   }
 
   if (ctx.hasOpenOverlay || ctx.isEditingTimer) {
