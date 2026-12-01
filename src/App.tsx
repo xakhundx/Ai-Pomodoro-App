@@ -82,23 +82,30 @@ interface MusicPreset {
 const MUSIC_PRESETS: MusicPreset[] = [
   {
     id: 'lofi-focus',
-    label: '🎧 Deep Focus Lo-Fi Beats',
+    label: '🎧 Lo-Fi Beats',
     embedUrl: 'https://open.spotify.com/embed/playlist/37i9dQZF1DWZeKCadgRdKQ?utm_source=generator&theme=0',
     streamUrl: 'https://ice1.somafm.com/groovesalad-128-mp3',
     platform: 'Spotify',
   },
   {
     id: 'anime-hype',
-    label: '🔥 Anime Training & Electronic',
+    label: '🔥 Anime & Hype',
     embedUrl: 'https://open.spotify.com/embed/playlist/37i9dQZF1DX0hWmn8d5pRe?utm_source=generator&theme=0',
     streamUrl: 'https://ice1.somafm.com/defcon-128-mp3',
     platform: 'Spotify',
   },
   {
     id: 'synthwave',
-    label: '🤖 Cyberpunk Synthwave & Space',
+    label: '🤖 Synthwave',
     embedUrl: 'https://open.spotify.com/embed/playlist/37i9dQZF1DXdLEN7aqioXM?utm_source=generator&theme=0',
     streamUrl: 'https://ice1.somafm.com/spacestation-128-mp3',
+    platform: 'Spotify',
+  },
+  {
+    id: 'peaceful-piano',
+    label: '🎹 Peaceful Piano',
+    embedUrl: 'https://open.spotify.com/embed/playlist/37i9dQZF1DX4sWSpwq3LiO?utm_source=generator&theme=0',
+    streamUrl: 'https://ice1.somafm.com/dronezone-128-mp3',
     platform: 'Spotify',
   },
 ];
@@ -192,6 +199,32 @@ function App() {
     }
   });
   const [showAdminInboxModal, setShowAdminInboxModal] = useState(false);
+  const [adminInboxTab, setAdminInboxTab] = useState<'inbox' | 'setup'>('inbox');
+  const [copiedRedirectUri, setCopiedRedirectUri] = useState(false);
+
+  // Accessibility & Visual Comfort Preferences (Persisted locally)
+  const [a11yLargeText, setA11yLargeText] = useState<boolean>(
+    () => localStorage.getItem('pomodoro-a11y-large-text') === 'true'
+  );
+  const [a11yHighContrast, setA11yHighContrast] = useState<boolean>(
+    () => localStorage.getItem('pomodoro-a11y-high-contrast') === 'true'
+  );
+  const [a11yReduceMotion, setA11yReduceMotion] = useState<boolean>(() => {
+    const saved = localStorage.getItem('pomodoro-a11y-reduce-motion');
+    if (saved !== null) return saved === 'true';
+    return typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('a11y-large-text', a11yLargeText);
+    root.classList.toggle('a11y-high-contrast', a11yHighContrast);
+    root.classList.toggle('a11y-reduce-motion', a11yReduceMotion);
+    localStorage.setItem('pomodoro-a11y-large-text', String(a11yLargeText));
+    localStorage.setItem('pomodoro-a11y-high-contrast', String(a11yHighContrast));
+    localStorage.setItem('pomodoro-a11y-reduce-motion', String(a11yReduceMotion));
+  }, [a11yLargeText, a11yHighContrast, a11yReduceMotion]);
 
   const addAdminNotification = (notif: Omit<AdminNotification, 'id' | 'createdAt' | 'read'>) => {
     const fullNotif: AdminNotification = {
@@ -482,8 +515,8 @@ function App() {
 
     setStripeStatusNotice(
       isOwner
-        ? 'Paste your Stripe Payment Link below (or set STRIPE_SECRET_KEY in Vercel) to activate live checkout.'
-        : 'Stripe checkout is being finalized! You already have Dragon Ball + 1 Free Bonus World unlocked.'
+        ? 'Add your Stripe Payment Links in Admin Inbox → Creator Setup to activate live checkout.'
+        : 'Pro checkout is opening soon! In the meantime, enjoy Dragon Ball Super + your 1 Free Bonus World.'
     );
   };
 
@@ -600,6 +633,7 @@ function App() {
   const [liveOnlineUsers, setLiveOnlineUsers] = useState<LiveOnlineUser[]>([]);
   const [portableSyncCodeInput, setPortableSyncCodeInput] = useState('');
   const [portableSyncFeedback, setPortableSyncFeedback] = useState('');
+  const [showManualTransferInput, setShowManualTransferInput] = useState(false);
   const [supabaseUrlInput, setSupabaseUrlInput] = useState<string>(
     () => localStorage.getItem('pomodoro-supabase-url') || APP_CONFIG.SUPABASE_URL
   );
@@ -607,13 +641,15 @@ function App() {
     () => localStorage.getItem('pomodoro-supabase-anon-key') || APP_CONFIG.SUPABASE_ANON_KEY
   );
 
-  // Real Spotify Account OAuth PKCE External App Sync + Embed Hub
+  // Real Spotify Account OAuth PKCE External App Sync + Built-In Music Hub
   const [spotifyClientId, setSpotifyClientId] = useState<string>(
     () => localStorage.getItem('pomodoro-spotify-client-id') || APP_CONFIG.SPOTIFY_CLIENT_ID
   );
   const [spotifyConnected, setSpotifyConnected] = useState<boolean>(() => isSpotifyAccountConnected());
   const [spotifyLiveTrack, setSpotifyLiveTrack] = useState<SpotifyLivePlayback | null>(null);
-  const [showSpotifySetupBox, setShowSpotifySetupBox] = useState<boolean>(false);
+  const [externalMusicActive, setExternalMusicActive] = useState<boolean>(
+    () => localStorage.getItem('pomodoro-external-music-on') === 'true'
+  );
   const [isMusicPlaying, setIsMusicPlaying] = useState(false);
   const [activeMusicEmbed, setActiveMusicEmbed] = useState<string>(() => {
     return localStorage.getItem('pomodoro-music-embed') || MUSIC_PRESETS[0].embedUrl;
@@ -623,13 +659,23 @@ function App() {
   const spotifyEmbedContainerRef = useRef<HTMLDivElement | null>(null);
   const spotifyControllerRef = useRef<any>(null);
 
+  const isAppleMusicEmbed = activeMusicEmbed.includes('embed.music.apple.com');
+
+  const toggleExternalMusicActive = () => {
+    setExternalMusicActive(prev => {
+      const next = !prev;
+      localStorage.setItem('pomodoro-external-music-on', String(next));
+      return next;
+    });
+  };
+
   // Complete Spotify OAuth PKCE redirect callback on page load
   useEffect(() => {
     if (!spotifyClientId) return;
     handleSpotifyOAuthCallback(spotifyClientId).then(connected => {
       if (connected) {
         setSpotifyConnected(true);
-        setWelcomeThemeBanner('🎧 Spotify Account Connected! Live external playback sync is now active.');
+        setWelcomeThemeBanner('🎧 Spotify Connected! Now showing what you play on Spotify.');
         setTimeout(() => setWelcomeThemeBanner(null), 4500);
       }
     });
@@ -661,16 +707,13 @@ function App() {
   const handleConnectSpotify = async () => {
     setMusicError('');
     if (!spotifyClientId.trim()) {
-      setShowSpotifySetupBox(true);
-      setMusicError(
-        'Enter your free Spotify Client ID below (from developer.spotify.com/dashboard) to connect your Spotify account.'
-      );
+      window.open('https://open.spotify.com', '_blank', 'noopener,noreferrer');
       return;
     }
     try {
       await startSpotifyPkceLogin(spotifyClientId);
-    } catch (err: any) {
-      setMusicError(err?.message || 'Could not start Spotify login.');
+    } catch {
+      setMusicError('Could not connect to Spotify right now. Please try again in a moment.');
     }
   };
 
@@ -685,7 +728,7 @@ function App() {
     if (!spotifyConnected || !spotifyClientId) return;
     const ok = await controlExternalSpotify(spotifyClientId, action);
     if (!ok) {
-      setMusicError('Playback control requires an active Spotify device (and Spotify Premium).');
+      setMusicError('Start playing a song on your Spotify app first (playback controls need Spotify Premium).');
       return;
     }
     setMusicError('');
@@ -705,8 +748,21 @@ function App() {
     return 'spotify:playlist:37i9dQZF1DWZeKCadgRdKQ';
   };
 
-  // Load Official Spotify Embed IFrame API as built-in fallback dock player
+  // Standard web link that safely opens Spotify on phones (app) & laptops (browser/app)
+  const getSpotifyWebUrl = (url: string): string => {
+    const match = url.match(/spotify\.com\/(?:embed\/)?(playlist|track|album|artist|episode|show)\/([a-zA-Z0-9]+)/);
+    if (match) {
+      return `https://open.spotify.com/${match[1]}/${match[2]}`;
+    }
+    return 'https://open.spotify.com';
+  };
+
+  // Load Official Spotify Embed IFrame API as built-in dock player
   useEffect(() => {
+    if (isAppleMusicEmbed) {
+      spotifyControllerRef.current = null;
+      return;
+    }
     const uri = getSpotifyUriFromUrl(activeMusicEmbed);
 
     const initController = (IFrameAPI: any) => {
@@ -749,7 +805,41 @@ function App() {
         document.body.appendChild(script);
       }
     }
-  }, [activeMusicEmbed, spotifyConnected]);
+  }, [activeMusicEmbed, spotifyConnected, isAppleMusicEmbed]);
+
+  // Global Escape key closes any open modal or floating dock for keyboard accessibility
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (showLegalModal) setShowLegalModal(null);
+      else if (showAdminInboxModal) setShowAdminInboxModal(false);
+      else if (showAccountModal) setShowAccountModal(false);
+      else if (showStatsModal) setShowStatsModal(false);
+      else if (showProModal) setShowProModal(false);
+      else if (showReminderSyncModal) setShowReminderSyncModal(false);
+      else if (showGoogleSurveyModal) setShowGoogleSurveyModal(false);
+      else if (showFeedbackModal) setShowFeedbackModal(false);
+      else if (showUsersModal) setShowUsersModal(false);
+      else if (showAchievementsModal) setShowAchievementsModal(false);
+      else if (showThemeModal) setShowThemeModal(false);
+      else if (showMusicDock) setShowMusicDock(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    showLegalModal,
+    showAdminInboxModal,
+    showAccountModal,
+    showStatsModal,
+    showProModal,
+    showReminderSyncModal,
+    showGoogleSurveyModal,
+    showFeedbackModal,
+    showUsersModal,
+    showAchievementsModal,
+    showThemeModal,
+    showMusicDock,
+  ]);
 
   const handleSelectMusicPreset = (preset: MusicPreset) => {
     setActiveMusicEmbed(preset.embedUrl);
@@ -782,24 +872,24 @@ function App() {
     () => localStorage.getItem('pomodoro-webhook-url') || APP_CONFIG.USER_TRACKING_WEBHOOK_URL
   );
 
-  // Theme State (Free Tier defaults to Dragon Ball; Pro/Owner unlocks all 14+ 4K worlds)
+  // Theme State (Free Tier defaults to Dragon Ball + 1 Free Bonus World; Pro/Owner unlocks all 14+ 4K worlds)
   const [activeTheme, setActiveTheme] = useState<AppTheme>(() => {
     const savedPrompt =
       userProfile?.interestPrompt || localStorage.getItem('pomodoro-theme-prompt') || 'Dragon Ball';
     const resolved = resolveThemeFromPrompt(savedPrompt);
-    if (!isProMember && !isOwner && resolved.id !== 'dragonball') {
+    if (!isThemeUnlockedForUser(resolved.id)) {
       return PRESET_THEMES.dragonball;
     }
     return resolved;
   });
 
-  // Ensure switching to a non-Pro email resets theme back to Free Tier Dragon Ball
+  // Ensure switching to a non-Pro account keeps Dragon Ball & their claimed Free Bonus World
   useEffect(() => {
-    if (!isProMember && !isOwner && activeTheme.id !== 'dragonball') {
+    if (!isThemeUnlockedForUser(activeTheme.id)) {
       setActiveTheme(PRESET_THEMES.dragonball);
       setAiPersonality(PRESET_THEMES.dragonball.personas[0].id);
     }
-  }, [isProMember, isOwner]);
+  }, [isProMember, isOwner, claimedBonusThemeId]);
 
   // Apply CSS Theme Variables dynamically
   useEffect(() => {
@@ -2081,7 +2171,7 @@ function App() {
     }
     if (typeof snap.powerLevel === 'number') {
       setPowerLevel(snap.powerLevel);
-      localStorage.setItem('pomodoro-power-level', String(snap.powerLevel));
+      localStorage.setItem('pomodoro-power-v2', String(snap.powerLevel));
     }
     if (Array.isArray(snap.focusHistory)) {
       setFocusHistory(snap.focusHistory);
@@ -2089,7 +2179,7 @@ function App() {
     }
     if (Array.isArray(snap.unlockedAchievementIds)) {
       setUnlockedAchievementIds(snap.unlockedAchievementIds);
-      localStorage.setItem('pomodoro-achievements', JSON.stringify(snap.unlockedAchievementIds));
+      localStorage.setItem('pomodoro-unlocked-achievements', JSON.stringify(snap.unlockedAchievementIds));
     }
     if (snap.claimedBonusThemeId) {
       setClaimedBonusThemeId(snap.claimedBonusThemeId);
@@ -2497,12 +2587,26 @@ function App() {
     link.click();
   };
 
-  // Format Time
+  // Format Time & Accurate Metrics
   const mins = Math.floor(timeLeft / 60).toString().padStart(2, '0');
   const secs = (timeLeft % 60).toString().padStart(2, '0');
   const completedCount = tasks.filter(t => t.completed).length;
   const progressTo9000 = Math.min(100, Math.round((powerLevel / APP_CONFIG.OVER_9000_THRESHOLD) * 100));
   const activeUsersCount = Math.max(1, liveOnlineUsers.length);
+  const currentThemeUnlockedCount = activeTheme.milestones.filter(
+    m => unlockedAchievementIds.includes(m.id) || powerLevel >= m.threshold
+  ).length;
+  const soundscapeFriendlyName: Record<SoundscapeType, string> = {
+    off: 'Off',
+    rain: 'Rain',
+    brown: 'Brown Noise',
+    lofi: 'Lo-Fi Glow',
+  };
+  const isAnyMusicActive =
+    Boolean(spotifyLiveTrack?.isPlaying) ||
+    activeSoundscape !== 'off' ||
+    isMusicPlaying ||
+    externalMusicActive;
 
   return (
     <div
@@ -2570,18 +2674,20 @@ function App() {
 
       {/* Welcome to Premium AI Theme Banner */}
       {welcomeThemeBanner && (
-        <div className="achievement-toast major" style={{ zIndex: 75 }}>
+        <div className="achievement-toast major" role="status" aria-live="polite" style={{ zIndex: 75 }}>
           <div style={{ fontSize: '2rem' }}>✨</div>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#fde047' }}>
-              CUSTOM AI WORLD READY
+              FOCUS ARENA UPDATE
             </div>
             <div style={{ fontSize: '1rem', fontWeight: 900, color: '#fff' }}>
               {welcomeThemeBanner}
             </div>
           </div>
           <button
+            type="button"
             className="outline"
+            aria-label="Dismiss notification"
             style={{ padding: '0.3rem 0.65rem', fontSize: '0.75rem' }}
             onClick={() => setWelcomeThemeBanner(null)}
           >
@@ -2592,7 +2698,7 @@ function App() {
 
       {/* Achievement Unlocked Banner (Queue Toast) */}
       {currentToast && (
-        <div className={`achievement-toast ${currentToast.isMajor ? 'major' : ''}`}>
+        <div className={`achievement-toast ${currentToast.isMajor ? 'major' : ''}`} role="status" aria-live="polite">
           <div style={{ fontSize: '2.4rem', lineHeight: 1 }}>{currentToast.icon}</div>
           <div style={{ flex: 1 }}>
             <div
@@ -2614,7 +2720,9 @@ function App() {
             </div>
           </div>
           <button
+            type="button"
             className="outline"
+            aria-label="Dismiss achievement toast"
             style={{ padding: '0.35rem 0.65rem', fontSize: '0.75rem' }}
             onClick={() => setCurrentToast(null)}
           >
@@ -2712,37 +2820,41 @@ function App() {
         </button>
 
         <button
+          type="button"
           className="nav-pill"
           onClick={() => setShowAchievementsModal(true)}
-          title="View Power Milestones & Achievement Queue"
+          aria-label={`Achievements: ${currentThemeUnlockedCount} of ${activeTheme.milestones.length} unlocked`}
+          title="View Power Milestones & Achievements"
         >
-          🏆 {unlockedAchievementIds.length}/{activeTheme.milestones.length}
+          🏆 {currentThemeUnlockedCount}/{activeTheme.milestones.length}
         </button>
 
         <button
+          type="button"
           className="nav-pill"
           onClick={() => setShowUsersModal(true)}
-          title={
-            isOwner
-              ? 'Owner Admin Dashboard (View Emails & CSV)'
-              : 'View Active Warriors Leaderboard'
-          }
+          aria-label={`${activeUsersCount} ${activeUsersCount === 1 ? 'Warrior' : 'Warriors'} online now`}
+          title="See Warriors Focusing Online Right Now"
         >
           🟢 {activeUsersCount} {activeUsersCount === 1 ? 'Warrior' : 'Warriors'}
         </button>
 
         <button
+          type="button"
           className="nav-pill"
           onClick={() => setShowFeedbackModal(true)}
           style={{ borderColor: 'var(--primary)' }}
-          title="Open Feedback Form or Instant Rating"
+          title="Send Feedback or Suggest a New World"
         >
           💬 Feedback
         </button>
 
         <button
+          type="button"
           className="nav-pill"
           onClick={toggleTasksPrivacy}
+          aria-pressed={isTasksPrivate}
+          aria-label={isTasksPrivate ? 'Show hidden tasks' : 'Hide and blur written tasks for privacy'}
           style={{
             borderColor: isTasksPrivate ? '#f59e0b' : 'rgba(255,255,255,0.16)',
             background: isTasksPrivate ? 'rgba(245, 158, 11, 0.22)' : 'rgba(255,255,255,0.06)',
@@ -2753,55 +2865,75 @@ function App() {
           {isTasksPrivate ? '🙈 Tasks Hidden' : '👁️ Privacy'}
         </button>
 
-        {/* Real External Spotify App Sync Pill + Music Hub Chevron */}
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+        {/* Simple, Zero-Jargon Music & Focus Sounds Button */}
+        {spotifyConnected && spotifyLiveTrack ? (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+            <button
+              type="button"
+              className="nav-pill"
+              onClick={handleToggleMusicButton}
+              aria-label={spotifyLiveTrack.isPlaying ? 'Pause Spotify playback' : 'Resume Spotify playback'}
+              style={{
+                borderRadius: '999px 0 0 999px',
+                borderColor: spotifyLiveTrack.isPlaying ? '#1db954' : 'rgba(255,255,255,0.16)',
+                background: spotifyLiveTrack.isPlaying ? 'rgba(29, 185, 84, 0.22)' : 'rgba(255,255,255,0.06)',
+                maxWidth: '200px',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+              title={`${spotifyLiveTrack.isPlaying ? 'Playing' : 'Paused'} on ${spotifyLiveTrack.deviceName}: ${spotifyLiveTrack.trackName} — ${spotifyLiveTrack.artistName}`}
+            >
+              {spotifyLiveTrack.isPlaying ? '🟢 🎵' : '⏸️ 🎵'}{' '}
+              {spotifyLiveTrack.trackName.slice(0, 18)}
+              {spotifyLiveTrack.trackName.length > 18 ? '…' : ''}
+            </button>
+            <button
+              type="button"
+              className="nav-pill"
+              onClick={() => setShowMusicDock(!showMusicDock)}
+              aria-expanded={showMusicDock}
+              aria-label="Open Music and Focus Sounds menu"
+              style={{
+                borderRadius: '0 999px 999px 0',
+                padding: '0.42rem 0.55rem',
+                borderLeft: 'none',
+                borderColor: showMusicDock ? 'var(--primary)' : 'rgba(255,255,255,0.16)',
+              }}
+              title="Open Music & Focus Sounds"
+            >
+              ▾
+            </button>
+          </div>
+        ) : (
           <button
-            className="nav-pill"
-            onClick={handleToggleMusicButton}
-            style={{
-              borderRadius: '999px 0 0 999px',
-              borderColor:
-                spotifyLiveTrack?.isPlaying || activeSoundscape !== 'off'
-                  ? '#1db954'
-                  : 'rgba(255,255,255,0.16)',
-              background:
-                spotifyLiveTrack?.isPlaying
-                  ? 'rgba(29, 185, 84, 0.22)'
-                  : activeSoundscape !== 'off'
-                  ? 'rgba(56, 189, 248, 0.2)'
-                  : 'rgba(255,255,255,0.06)',
-              maxWidth: '210px',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}
-            title={
-              spotifyLiveTrack
-                ? `${spotifyLiveTrack.isPlaying ? 'Playing' : 'Paused'} on ${spotifyLiveTrack.deviceName}: ${spotifyLiveTrack.trackName} — ${spotifyLiveTrack.artistName}`
-                : 'Connect your Spotify account or play built-in focus soundscapes'
-            }
-          >
-            {spotifyConnected && spotifyLiveTrack
-              ? `${spotifyLiveTrack.isPlaying ? '🟢 🎵' : '⏸️ 🎵'} ${spotifyLiveTrack.trackName.slice(0, 18)}${spotifyLiveTrack.trackName.length > 18 ? '…' : ''}`
-              : spotifyConnected
-              ? '🎧 Spotify Ready'
-              : activeSoundscape !== 'off'
-              ? `🌊 ${activeSoundscape.toUpperCase()}`
-              : '🎵 Spotify Sync'}
-          </button>
-          <button
+            type="button"
             className="nav-pill"
             onClick={() => setShowMusicDock(!showMusicDock)}
+            aria-expanded={showMusicDock}
+            aria-label="Open Music and Focus Sounds"
             style={{
-              borderRadius: '0 999px 999px 0',
-              padding: '0.42rem 0.55rem',
-              borderLeft: 'none',
-              borderColor: showMusicDock ? 'var(--primary)' : 'rgba(255,255,255,0.16)',
+              borderColor: isAnyMusicActive
+                ? '#1db954'
+                : showMusicDock
+                ? 'var(--primary)'
+                : 'rgba(255,255,255,0.16)',
+              background: isAnyMusicActive
+                ? 'rgba(29, 185, 84, 0.2)'
+                : 'rgba(255,255,255,0.06)',
             }}
-            title="Open Spotify Account Sync & Focus Soundscapes"
+            title="Play Focus Sounds or Spotify Playlists"
           >
-            🎧 ▾
+            {activeSoundscape !== 'off'
+              ? `🌊 ${soundscapeFriendlyName[activeSoundscape]}`
+              : isMusicPlaying
+              ? '🟢 🎵 Playing'
+              : externalMusicActive
+              ? '🟢 🎵 Spotify App'
+              : spotifyConnected
+              ? '🎧 Spotify Ready'
+              : '🎵 Music'}
           </button>
-        </div>
+        )}
 
         <button
           className="nav-pill"
@@ -2865,47 +2997,119 @@ function App() {
         )}
       </div>
 
-      {/* Persistent Floating Music Dock */}
-      <div className={`music-floating-dock ${showMusicDock ? '' : 'minimized'}`}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      {/* Persistent Floating Music & Focus Sounds Dock (100% Zero Tech Jargon!) */}
+      <div
+        className={`music-floating-dock ${showMusicDock ? '' : 'minimized'}`}
+        role="dialog"
+        aria-label="Music and Focus Sounds"
+        aria-hidden={!showMusicDock}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
           <div>
-            <div style={{ fontWeight: 800, fontSize: '0.88rem' }}>
-              🎵 Spotify Live Sync & Focus Soundscapes
+            <div style={{ fontWeight: 800, fontSize: '0.94rem' }}>
+              🎵 Music & Focus Sounds
             </div>
             <div
               style={{
-                fontSize: '0.7rem',
-                color: spotifyLiveTrack?.isPlaying ? '#4ade80' : 'var(--text-muted)',
+                fontSize: '0.74rem',
+                color: isAnyMusicActive ? '#4ade80' : 'var(--text-muted)',
               }}
             >
               {spotifyConnected
                 ? spotifyLiveTrack
-                  ? `● Live on ${spotifyLiveTrack.deviceName} (${spotifyLiveTrack.isPlaying ? 'Playing' : 'Paused'})`
-                  : '● Spotify Connected — Play a song in your Spotify app'
-                : '● Connect Spotify to detect external app playback'}
+                  ? `● ${spotifyLiveTrack.isPlaying ? 'Playing' : 'Paused'} on ${spotifyLiveTrack.deviceName}`
+                  : '● Spotify connected — play a song on Spotify'
+                : activeSoundscape !== 'off'
+                ? `● Playing ${soundscapeFriendlyName[activeSoundscape]}`
+                : isMusicPlaying
+                ? '● Playing right here in Focus Arena'
+                : externalMusicActive
+                ? '● Listening on your Spotify App'
+                : '● Tap any sound or playlist below to start'}
             </div>
           </div>
           <button
             type="button"
             className="outline"
-            style={{ padding: '0.25rem 0.6rem', fontSize: '0.75rem' }}
+            aria-label="Close Music and Focus Sounds"
+            style={{ padding: '0.32rem 0.7rem', fontSize: '0.78rem' }}
             onClick={() => setShowMusicDock(false)}
           >
             Done ▾
           </button>
         </div>
 
-        {/* Real Spotify Account OAuth External Sync Card */}
+        {/* Section 1: Instant 1-Tap Focus Sounds (No Login Required) */}
         <div
           style={{
-            padding: '0.7rem 0.75rem',
-            borderRadius: '12px',
-            background: spotifyConnected
-              ? 'rgba(29, 185, 84, 0.12)'
-              : 'rgba(255, 255, 255, 0.05)',
-            border: spotifyConnected
-              ? '1px solid rgba(29, 185, 84, 0.5)'
-              : '1px solid rgba(255, 255, 255, 0.12)',
+            padding: '0.68rem 0.78rem',
+            borderRadius: '14px',
+            background: 'rgba(255,255,255,0.05)',
+            border: '1px solid rgba(255,255,255,0.12)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '7px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#f8fafc' }}>
+              🌊 Instant Focus Sounds (No Login)
+            </span>
+            {activeSoundscape !== 'off' && (
+              <span style={{ fontSize: '0.7rem', color: '#4ade80', fontWeight: 700 }}>● Playing</span>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {(
+              [
+                { id: 'rain', label: '🌧️ Rain' },
+                { id: 'brown', label: '🌊 Brown Noise' },
+                { id: 'lofi', label: '🌌 Lo-Fi Glow' },
+                { id: 'off', label: '🔇 Mute' },
+              ] as { id: SoundscapeType; label: string }[]
+            ).map(sc => (
+              <button
+                key={sc.id}
+                type="button"
+                className={`theme-chip ${activeSoundscape === sc.id ? 'selected' : ''}`}
+                aria-pressed={activeSoundscape === sc.id}
+                style={{ fontSize: '0.74rem', padding: '0.32rem 0.65rem' }}
+                onClick={() => handleSelectSoundscape(sc.id)}
+              >
+                {sc.label}
+              </button>
+            ))}
+          </div>
+          {activeSoundscape !== 'off' && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.72rem', color: '#e2e8f0' }}>
+              <span>Volume</span>
+              <input
+                type="range"
+                aria-label="Focus sound volume"
+                min="0.05"
+                max="0.9"
+                step="0.05"
+                value={soundscapeVolume}
+                onChange={e => setSoundscapeVolume(parseFloat(e.target.value))}
+                style={{ flex: 1, accentColor: 'var(--primary)' }}
+              />
+            </label>
+          )}
+        </div>
+
+        {/* Section 2: Simple Spotify Connection (1-Click OAuth when enabled, OR Easy App Companion — ZERO Tech Jargon!) */}
+        <div
+          style={{
+            padding: '0.72rem 0.8rem',
+            borderRadius: '14px',
+            background:
+              spotifyConnected || externalMusicActive
+                ? 'rgba(29, 185, 84, 0.12)'
+                : 'rgba(255, 255, 255, 0.05)',
+            border:
+              spotifyConnected || externalMusicActive
+                ? '1px solid rgba(29, 185, 84, 0.5)'
+                : '1px solid rgba(255, 255, 255, 0.12)',
             display: 'flex',
             flexDirection: 'column',
             gap: '8px',
@@ -2932,7 +3136,7 @@ function App() {
                     <div
                       style={{
                         fontWeight: 800,
-                        fontSize: '0.82rem',
+                        fontSize: '0.84rem',
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
@@ -2942,7 +3146,7 @@ function App() {
                     </div>
                     <div
                       style={{
-                        fontSize: '0.72rem',
+                        fontSize: '0.74rem',
                         color: '#cbd5e1',
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
@@ -2951,42 +3155,45 @@ function App() {
                     >
                       {spotifyLiveTrack.artistName}
                     </div>
-                    <div style={{ fontSize: '0.66rem', color: '#4ade80', marginTop: '2px' }}>
-                      {spotifyLiveTrack.isPlaying ? '▶ Listening externally on ' : '⏸ Paused on '}
+                    <div style={{ fontSize: '0.68rem', color: '#4ade80', marginTop: '2px' }}>
+                      {spotifyLiveTrack.isPlaying ? '▶ Listening on ' : '⏸ Paused on '}
                       {spotifyLiveTrack.deviceName}
                     </div>
                   </div>
                 </div>
               ) : (
-                <div style={{ fontSize: '0.74rem', color: '#cbd5e1' }}>
-                  🎧 Spotify account linked! Start playing any track in your Spotify Desktop or Mobile app to see it live here.
+                <div style={{ fontSize: '0.76rem', color: '#e2e8f0', lineHeight: 1.4 }}>
+                  🎧 Spotify is connected! Start any song in your Spotify app and it will show up here automatically.
                 </div>
               )}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                <div style={{ display: 'flex', gap: '5px' }}>
+                <div style={{ display: 'flex', gap: '6px' }}>
                   <button
                     type="button"
                     className="task-action-btn"
+                    aria-label="Previous song"
                     onClick={() => handleExternalSpotifyControl('previous')}
-                    title="Previous track on Spotify app"
+                    title="Previous song"
                   >
                     ⏮️
                   </button>
                   <button
                     type="button"
                     className="task-action-btn"
+                    aria-label={spotifyLiveTrack?.isPlaying ? 'Pause Spotify' : 'Play Spotify'}
                     onClick={() =>
                       handleExternalSpotifyControl(spotifyLiveTrack?.isPlaying ? 'pause' : 'play')
                     }
-                    title="Play / Pause external Spotify app"
+                    title="Play or Pause"
                   >
                     {spotifyLiveTrack?.isPlaying ? '⏸️ Pause' : '▶️ Play'}
                   </button>
                   <button
                     type="button"
                     className="task-action-btn"
+                    aria-label="Next song"
                     onClick={() => handleExternalSpotifyControl('next')}
-                    title="Next track on Spotify app"
+                    title="Next song"
                   >
                     ⏭️
                   </button>
@@ -3001,216 +3208,224 @@ function App() {
                 </button>
               </div>
             </>
+          ) : spotifyClientId.trim() ? (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+              <div>
+                <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#f8fafc' }}>
+                  🎧 Connect Your Spotify
+                </div>
+                <div style={{ fontSize: '0.71rem', color: '#cbd5e1', marginTop: '2px' }}>
+                  1-click login to see & control your Spotify app
+                </div>
+              </div>
+              <button
+                type="button"
+                style={{
+                  padding: '0.45rem 0.85rem',
+                  fontSize: '0.78rem',
+                  background: '#1db954',
+                  color: '#04120a',
+                  fontWeight: 800,
+                  boxShadow: '0 0 12px rgba(29, 185, 84, 0.45)',
+                  animation: 'none',
+                  flexShrink: 0,
+                }}
+                onClick={handleConnectSpotify}
+              >
+                Log in with Spotify
+              </button>
+            </div>
           ) : (
-            <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#e2e8f0' }}>
-                  🎧 Sync External Spotify App
-                </span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+              <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#f8fafc' }}>
+                🎧 Using Your Own Spotify App?
+              </div>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   style={{
-                    padding: '0.35rem 0.75rem',
-                    fontSize: '0.74rem',
+                    flex: 1,
+                    padding: '0.45rem 0.75rem',
+                    fontSize: '0.76rem',
                     background: '#1db954',
-                    boxShadow: '0 0 12px rgba(29, 185, 84, 0.45)',
+                    color: '#04120a',
+                    fontWeight: 800,
+                    boxShadow: 'none',
                     animation: 'none',
                   }}
-                  onClick={handleConnectSpotify}
+                  onClick={() => window.open(getSpotifyWebUrl(activeMusicEmbed), '_blank', 'noopener,noreferrer')}
                 >
-                  Connect Spotify
+                  Open Spotify ↗
+                </button>
+                <button
+                  type="button"
+                  className="outline"
+                  aria-pressed={externalMusicActive}
+                  style={{
+                    flex: 1,
+                    padding: '0.45rem 0.7rem',
+                    fontSize: '0.75rem',
+                    borderColor: externalMusicActive ? '#1db954' : 'rgba(255,255,255,0.22)',
+                    background: externalMusicActive ? 'rgba(29, 185, 84, 0.2)' : 'rgba(255,255,255,0.05)',
+                    color: externalMusicActive ? '#86efac' : '#f8fafc',
+                  }}
+                  onClick={toggleExternalMusicActive}
+                >
+                  {externalMusicActive ? '✓ Listening Externally' : '🎵 Listening on My App'}
                 </button>
               </div>
-              {(showSpotifySetupBox || isOwner) && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', marginTop: '2px' }}>
-                  <span style={{ fontSize: '0.68rem', color: '#cbd5e1', lineHeight: 1.35 }}>
-                    Paste your free Spotify App <strong>Client ID</strong> from{' '}
-                    <code>developer.spotify.com/dashboard</code> (set Redirect URI to{' '}
-                    <code>{getSpotifyRedirectUri()}</code>):
-                  </span>
-                  <input
-                    type="text"
-                    className="input-field"
-                    placeholder="Spotify Client ID (32-char hex)..."
-                    value={spotifyClientId}
-                    onChange={e => {
-                      setSpotifyClientId(e.target.value);
-                      localStorage.setItem('pomodoro-spotify-client-id', e.target.value);
-                    }}
-                    style={{ padding: '0.4rem 0.65rem', fontSize: '0.74rem' }}
-                  />
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        {/* Built-In Native Focus Soundscapes (Works Offline & Without Spotify Login) */}
-        <div
-          style={{
-            padding: '0.6rem 0.7rem',
-            borderRadius: '12px',
-            background: 'rgba(255,255,255,0.04)',
-            border: '1px solid rgba(255,255,255,0.1)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '6px',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#e2e8f0' }}>
-              🌊 Built-In Ambient Soundscapes (No Login Needed)
-            </span>
-            {activeSoundscape !== 'off' && (
-              <span style={{ fontSize: '0.68rem', color: '#4ade80', fontWeight: 700 }}>● Playing</span>
-            )}
-          </div>
-          <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
-            {(
-              [
-                { id: 'rain', label: '🌧️ Rain' },
-                { id: 'brown', label: '🌊 Brown Noise' },
-                { id: 'lofi', label: '🌌 Cosmic Lo-Fi' },
-                { id: 'off', label: '🔇 Off' },
-              ] as { id: SoundscapeType; label: string }[]
-            ).map(sc => (
-              <button
-                key={sc.id}
-                type="button"
-                className={`theme-chip ${activeSoundscape === sc.id ? 'selected' : ''}`}
-                style={{ fontSize: '0.7rem', padding: '0.26rem 0.58rem' }}
-                onClick={() => handleSelectSoundscape(sc.id)}
-              >
-                {sc.label}
-              </button>
-            ))}
-          </div>
-          {activeSoundscape !== 'off' && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-              <span>Vol</span>
-              <input
-                type="range"
-                min="0.05"
-                max="0.9"
-                step="0.05"
-                value={soundscapeVolume}
-                onChange={e => setSoundscapeVolume(parseFloat(e.target.value))}
-                style={{ flex: 1, accentColor: 'var(--primary)' }}
-              />
             </div>
           )}
         </div>
 
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-          {MUSIC_PRESETS.map(preset => (
-            <button
-              key={preset.id}
-              type="button"
-              className={`theme-chip ${activeMusicEmbed === preset.embedUrl ? 'selected' : ''}`}
-              style={{ fontSize: '0.72rem', padding: '0.3rem 0.65rem' }}
-              onClick={() => handleSelectMusicPreset(preset)}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
+        {/* Section 3: Built-In Focus Playlists & Any Spotify/Apple Music Link */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+          <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#f8fafc' }}>
+            🎶 Play a Focus Playlist Right Here
+          </div>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {MUSIC_PRESETS.map(preset => (
+              <button
+                key={preset.id}
+                type="button"
+                className={`theme-chip ${activeMusicEmbed === preset.embedUrl ? 'selected' : ''}`}
+                aria-pressed={activeMusicEmbed === preset.embedUrl}
+                style={{ fontSize: '0.73rem', padding: '0.32rem 0.65rem' }}
+                onClick={() => handleSelectMusicPreset(preset)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
 
-        {/* Official Spotify IFrame API Interactive Player */}
-        <div
-          style={{
-            borderRadius: '12px',
-            overflow: 'hidden',
-            minHeight: '152px',
-            background: 'rgba(0,0,0,0.35)',
-          }}
-        >
-          <div ref={spotifyEmbedContainerRef} />
-        </div>
-
-        <div style={{ display: 'flex', gap: '6px' }}>
-          <input
-            type="url"
-            className="input-field"
-            placeholder="Paste your Spotify playlist or song link..."
-            value={customMusicUrlInput}
-            onChange={e => setCustomMusicUrlInput(e.target.value)}
-            style={{ padding: '0.5rem 0.75rem', fontSize: '0.78rem' }}
-          />
-          <button
-            type="button"
-            style={{ padding: '0.5rem 0.85rem', fontSize: '0.78rem' }}
-            onClick={() => {
-              const converted = convertToMusicEmbedUrl(customMusicUrlInput);
-              if (!converted) {
-                setMusicError('Paste a valid open.spotify.com or music.apple.com link.');
-                return;
-              }
-              setActiveMusicEmbed(converted);
-              localStorage.setItem('pomodoro-music-embed', converted);
-              setCustomMusicUrlInput('');
-              setMusicError('');
-            }}
-          >
-            Load
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-            Synced with top-bar <strong>🔊 Music: ON / OFF</strong> button
-          </span>
-          <a
-            href={getSpotifyUriFromUrl(activeMusicEmbed)}
+          {/* Interactive Spotify or Apple Music Player */}
+          <div
             style={{
-              fontSize: '0.72rem',
-              color: '#1db954',
-              fontWeight: 800,
-              textDecoration: 'none',
+              borderRadius: '12px',
+              overflow: 'hidden',
+              minHeight: '152px',
+              background: 'rgba(0,0,0,0.35)',
             }}
           >
-            🎧 Open in Spotify App ↗
-          </a>
+            {isAppleMusicEmbed ? (
+              <iframe
+                title="Apple Music Player"
+                allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write"
+                height="152"
+                style={{ width: '100%', border: 'none', borderRadius: '12px' }}
+                src={activeMusicEmbed}
+              />
+            ) : (
+              <div ref={spotifyEmbedContainerRef} />
+            )}
+          </div>
+
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <input
+              type="url"
+              className="input-field"
+              aria-label="Paste a Spotify or Apple Music link"
+              placeholder="Paste any Spotify or Apple Music link..."
+              value={customMusicUrlInput}
+              onChange={e => setCustomMusicUrlInput(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  const converted = convertToMusicEmbedUrl(customMusicUrlInput);
+                  if (!converted) {
+                    setMusicError('Please paste a link from Spotify or Apple Music (tap Share → Copy Link).');
+                    return;
+                  }
+                  setActiveMusicEmbed(converted);
+                  localStorage.setItem('pomodoro-music-embed', converted);
+                  setCustomMusicUrlInput('');
+                  setMusicError('');
+                }
+              }}
+              style={{ padding: '0.5rem 0.75rem', fontSize: '0.8rem' }}
+            />
+            <button
+              type="button"
+              style={{ padding: '0.5rem 0.9rem', fontSize: '0.8rem' }}
+              onClick={() => {
+                const converted = convertToMusicEmbedUrl(customMusicUrlInput);
+                if (!converted) {
+                  setMusicError('Please paste a link from Spotify or Apple Music (tap Share → Copy Link).');
+                  return;
+                }
+                setActiveMusicEmbed(converted);
+                localStorage.setItem('pomodoro-music-embed', converted);
+                setCustomMusicUrlInput('');
+                setMusicError('');
+              }}
+            >
+              Play
+            </button>
+          </div>
+          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+            Tip: In Spotify, tap <strong>Share → Copy Link</strong>, then paste it above.
+          </div>
         </div>
+
         {musicError && (
-          <div style={{ color: '#fca5a5', fontSize: '0.72rem' }}>{musicError}</div>
+          <div role="alert" style={{ color: '#fca5a5', fontSize: '0.74rem', fontWeight: 600 }}>
+            {musicError}
+          </div>
         )}
       </div>
 
-      {/* Creator Branding & Legal Trust Footer Bar */}
-      <div className="creator-footer-bar">
+      {/* Creator Branding, Accessibility & Legal Trust Footer Bar */}
+      <footer className="creator-footer-bar">
         <span>
           ⚡ Built by <strong>{APP_CONFIG.OWNER_NAME}</strong>
         </span>
-        <span>•</span>
+        <span aria-hidden="true">•</span>
+        <button
+          type="button"
+          className="footer-link-btn"
+          style={{ color: '#7dd3fc', fontWeight: 700 }}
+          onClick={() => {
+            setNicknameInput(userProfile?.nickname || assistantName);
+            setGmailInput(userProfile?.gmail || '');
+            setShowAccountModal(true);
+          }}
+          title="Adjust Text Size, High Contrast & Reduce Motion"
+        >
+          ♿ Easy View
+        </button>
+        <span aria-hidden="true">•</span>
         <a href={APP_CONFIG.OWNER_LINKEDIN_URL} target="_blank" rel="noopener noreferrer">
           LinkedIn ↗
         </a>
-        <span>•</span>
+        <span aria-hidden="true">•</span>
         <a href={APP_CONFIG.OWNER_GITHUB_URL} target="_blank" rel="noopener noreferrer">
           GitHub ↗
         </a>
-        <span>•</span>
-        <span
-          style={{ cursor: 'pointer', color: '#cbd5e1' }}
+        <span aria-hidden="true">•</span>
+        <button
+          type="button"
+          className="footer-link-btn"
           onClick={() => setShowLegalModal('privacy')}
         >
           Privacy
-        </span>
-        <span>•</span>
-        <span
-          style={{ cursor: 'pointer', color: '#cbd5e1' }}
+        </button>
+        <span aria-hidden="true">•</span>
+        <button
+          type="button"
+          className="footer-link-btn"
           onClick={() => setShowLegalModal('terms')}
         >
           Terms
-        </span>
-        <span>•</span>
-        <span
-          style={{ cursor: 'pointer', color: '#fde047', fontWeight: 700 }}
+        </button>
+        <span aria-hidden="true">•</span>
+        <button
+          type="button"
+          className="footer-link-btn"
+          style={{ color: '#fde047', fontWeight: 700 }}
           onClick={() => setShowProModal(true)}
         >
           💎 Pro ({APP_CONFIG.PRO_PRICE_DISPLAY})
-        </span>
-      </div>
+        </button>
+      </footer>
 
       {/* Main Two-Panel Floating UI */}
       <div className={`ui-layer mobile-tab-${mobileTab}`}>
@@ -3259,8 +3474,12 @@ function App() {
             )}
 
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Persona:</span>
+              <label htmlFor="persona-select" style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                Coach:
+              </label>
               <select
+                id="persona-select"
+                aria-label="Choose AI coach persona"
                 value={aiPersonality}
                 onChange={e => setAiPersonality(e.target.value)}
                 style={{
@@ -3270,7 +3489,6 @@ function App() {
                   padding: '6px 10px',
                   borderRadius: '8px',
                   fontSize: '0.82rem',
-                  outline: 'none',
                   cursor: 'pointer',
                   flex: 1,
                 }}
@@ -3348,16 +3566,28 @@ function App() {
               disabled={isTyping}
             />
           </div>
-          <div className="toggle-btn toggle-left" onClick={() => setIsLeftOpen(!isLeftOpen)}>
+          <button
+            type="button"
+            className="toggle-btn toggle-left"
+            aria-label={isLeftOpen ? 'Collapse AI Coach panel' : 'Expand AI Coach panel'}
+            aria-expanded={isLeftOpen}
+            onClick={() => setIsLeftOpen(!isLeftOpen)}
+          >
             {isLeftOpen ? '◀' : '▶'}
-          </div>
+          </button>
         </div>
 
         {/* Right Panel: Pomodoro Timer (with Explicit MIN & SEC Units), Power Level & Tasks */}
         <div className={`panel-wrapper panel-wrapper-right ${isRightOpen ? '' : 'closed'}`}>
-          <div className="toggle-btn toggle-right" onClick={() => setIsRightOpen(!isRightOpen)}>
+          <button
+            type="button"
+            className="toggle-btn toggle-right"
+            aria-label={isRightOpen ? 'Collapse Timer and Tasks panel' : 'Expand Timer and Tasks panel'}
+            aria-expanded={isRightOpen}
+            onClick={() => setIsRightOpen(!isRightOpen)}
+          >
             {isRightOpen ? '▶' : '◀'}
-          </div>
+          </button>
           <div className="panel panel-right">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
               <h2>{mode} Time</h2>
@@ -3828,12 +4058,14 @@ function App() {
                     <input
                       type="checkbox"
                       className="task-checkbox"
+                      aria-label={`Mark "${task.text}" as ${task.completed ? 'not done' : 'completed'}`}
                       checked={task.completed}
                       onChange={() => toggleTask(task.id, task.text, task.completed)}
                     />
                     <input
                       type="text"
                       className="task-privacy-text"
+                      aria-label="Edit task text"
                       value={task.text}
                       onChange={e => updateTaskText(task.id, e.target.value)}
                       style={{
@@ -3854,6 +4086,7 @@ function App() {
                     <button
                       type="button"
                       className="task-action-btn"
+                      aria-label={isCopied ? 'Task copied' : 'Copy task text'}
                       onClick={e => handleCopyTask(e, task)}
                       disabled={isTasksPrivate}
                       title="Copy task text to clipboard"
@@ -3872,6 +4105,7 @@ function App() {
                     <button
                       type="button"
                       className="outline"
+                      aria-label={`Delete task: ${task.text}`}
                       style={{
                         padding: '4px 8px',
                         fontSize: '0.78rem',
@@ -3893,6 +4127,8 @@ function App() {
             {(isListening || isTranscribingFallback) && (
               <div
                 className="voice-status-banner"
+                role="status"
+                aria-live="polite"
                 style={{ flexDirection: 'column', alignItems: 'stretch', gap: '6px' }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
@@ -4043,6 +4279,8 @@ function App() {
               <button
                 type="button"
                 className="outline"
+                aria-label={isListening ? 'Stop voice dictation' : 'Speak a task using your microphone'}
+                aria-pressed={isListening}
                 style={{
                   padding: '0.75rem',
                   background: isListening ? 'rgba(239, 68, 68, 0.25)' : 'transparent',
@@ -4057,6 +4295,7 @@ function App() {
                 ref={taskInputRef}
                 type="text"
                 className="input-field"
+                aria-label="New task description"
                 placeholder="Add a new task (+1,000 Power)..."
                 style={{ flex: 1, padding: '0.75rem' }}
                 value={newTaskText}
@@ -4070,7 +4309,12 @@ function App() {
                 }}
                 onKeyDown={e => e.key === 'Enter' && addTask()}
               />
-              <button type="button" style={{ padding: '0.75rem 1.25rem' }} onClick={addTask}>
+              <button
+                type="button"
+                aria-label="Add task"
+                style={{ padding: '0.75rem 1.25rem' }}
+                onClick={addTask}
+              >
                 +
               </button>
             </div>
@@ -4130,7 +4374,13 @@ function App() {
       {/* MODAL 1: Privacy-First Onboarding (Guest Mode OR Optional Email + 1 Free Bonus Paid World!) */}
       {showOnboardingModal && (
         <div className="modal-backdrop">
-          <form className="modal-card" onSubmit={handleOnboardingSubmit}>
+          <form
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Welcome to Focus Arena"
+            onSubmit={handleOnboardingSubmit}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <h2>Welcome to Focus Arena</h2>
@@ -4281,7 +4531,13 @@ function App() {
       {/* MODAL 2: Theme Prompt & Real-Time AI World Generator */}
       {showThemeModal && (
         <div className="modal-backdrop" onClick={() => setShowThemeModal(false)}>
-          <div className="modal-card" onClick={e => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Choose or Create a World"
+            onClick={e => e.stopPropagation()}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h2>🎨 AI Theme & World Generator</h2>
               <button
@@ -4502,7 +4758,13 @@ function App() {
       {/* MODAL 3: Achievement Queue & Milestones Drawer */}
       {showAchievementsModal && (
         <div className="modal-backdrop" onClick={() => setShowAchievementsModal(false)}>
-          <div className="modal-card" onClick={e => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Power Milestones and Achievements"
+            onClick={e => e.stopPropagation()}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h2>🏆 Power Milestones & Queue</h2>
               <button
@@ -4566,18 +4828,26 @@ function App() {
       {/* MODAL 4: Real-Time Active Focus Warriors (Username-Only Live Presence — Zero Emails!) */}
       {showUsersModal && (
         <div className="modal-backdrop" onClick={() => setShowUsersModal(false)}>
-          <div className="modal-card" onClick={e => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Live Online Warriors"
+            onClick={e => e.stopPropagation()}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <h2>🟢 Live Online Warriors ({liveOnlineUsers.length})</h2>
-                <div style={{ fontSize: '0.73rem', color: 'var(--accent)', marginTop: '2px' }}>
+                <div style={{ fontSize: '0.75rem', color: 'var(--accent)', marginTop: '2px' }}>
                   {isCloudSyncConfigured()
-                    ? '☁️ Real-Time Global Presence Active (Users online in last 90s)'
-                    : '● Showing current live session (Connect Supabase below for global live count)'}
+                    ? '☁️ Live Focus Room — people active right now'
+                    : '● Live Focus Session — only showing active people right now'}
                 </div>
               </div>
               <button
+                type="button"
                 className="outline"
+                aria-label="Close Live Online Warriors"
                 style={{ padding: '0.3rem 0.65rem', fontSize: '0.8rem' }}
                 onClick={() => setShowUsersModal(false)}
               >
@@ -4585,9 +4855,8 @@ function App() {
               </button>
             </div>
 
-            <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-              Privacy-first username tracking — only people actively online right now are listed.
-              No emails are required or displayed.
+            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+              Privacy-first live counter — only people currently online appear here, using usernames only (never emails).
             </p>
 
             <div
@@ -4595,7 +4864,7 @@ function App() {
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '8px',
-                maxHeight: '240px',
+                maxHeight: '260px',
                 overflowY: 'auto',
               }}
             >
@@ -4622,15 +4891,15 @@ function App() {
                   <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>
                     👤 {u.username}{' '}
                     {u.visitorId === visitorId && (
-                      <span style={{ fontSize: '0.7rem', color: '#38bdf8' }}>(You)</span>
+                      <span style={{ fontSize: '0.72rem', color: '#38bdf8' }}>(You)</span>
                     )}
-                    <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>
                       World: {u.activeTheme}
                     </div>
                   </div>
                   <span
                     style={{
-                      fontSize: '0.72rem',
+                      fontSize: '0.74rem',
                       color: u.isFocusing ? '#fde047' : '#4ade80',
                       fontWeight: 700,
                       whiteSpace: 'nowrap',
@@ -4641,72 +4910,6 @@ function App() {
                 </div>
               ))}
             </div>
-
-            {isOwner && (
-              <div
-                style={{
-                  padding: '0.75rem',
-                  borderRadius: '12px',
-                  background: 'rgba(250, 204, 21, 0.08)',
-                  border: '1px solid rgba(250, 204, 21, 0.3)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '8px',
-                }}
-              >
-                <div style={{ fontSize: '0.76rem', color: '#fef08a', fontWeight: 700 }}>
-                  👑 Owner Cloud Presence & Cross-Device Sync Setup (Supabase Free Tier):
-                </div>
-                <div style={{ fontSize: '0.71rem', color: '#cbd5e1', lineHeight: 1.4 }}>
-                  Run <code>supabase_schema.sql</code> in Supabase SQL Editor and paste your Project
-                  URL + Anon Key below (or in <code>src/config/appConfig.ts</code>) to enable global
-                  live user tracking & cross-device sync for all users:
-                </div>
-                <input
-                  type="url"
-                  className="input-field"
-                  placeholder="Supabase URL (https://xxxx.supabase.co)"
-                  value={supabaseUrlInput}
-                  onChange={e => {
-                    setSupabaseUrlInput(e.target.value);
-                    localStorage.setItem('pomodoro-supabase-url', e.target.value);
-                  }}
-                  style={{ padding: '0.45rem 0.7rem', fontSize: '0.76rem' }}
-                />
-                <input
-                  type="password"
-                  className="input-field"
-                  placeholder="Supabase Anon Public Key (eyJ...)"
-                  value={supabaseAnonInput}
-                  onChange={e => {
-                    setSupabaseAnonInput(e.target.value);
-                    localStorage.setItem('pomodoro-supabase-anon-key', e.target.value);
-                  }}
-                  style={{ padding: '0.45rem 0.7rem', fontSize: '0.76rem' }}
-                />
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input
-                    type="url"
-                    className="input-field"
-                    placeholder="Optional: Google Apps Script Webhook URL..."
-                    value={webhookUrl}
-                    onChange={e => {
-                      setWebhookUrl(e.target.value);
-                      localStorage.setItem('pomodoro-webhook-url', e.target.value);
-                    }}
-                    style={{ padding: '0.45rem 0.7rem', fontSize: '0.75rem', flex: 1 }}
-                  />
-                  <button
-                    type="button"
-                    className="outline"
-                    style={{ padding: '0.45rem 0.75rem', fontSize: '0.74rem' }}
-                    onClick={handleExportUsersCsv}
-                  >
-                    📥 CSV
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -5027,6 +5230,9 @@ function App() {
         <div className="modal-backdrop" onClick={() => setShowProModal(false)}>
           <div
             className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Focus Arena Pro"
             style={{ maxWidth: '680px' }}
             onClick={e => e.stopPropagation()}
           >
@@ -5119,10 +5325,10 @@ function App() {
                     <strong>2 Free 4K Worlds Forever</strong>: Dragon Ball Super +{' '}
                     <strong>1 Bonus Paid World</strong> of your choice
                   </li>
-                  <li>Drift-Free Pomodoro Timer (25/5, 50/10, 90/20 + Auto-Next)</li>
-                  <li>Hybrid Voice Dictation + Ambient Focus Soundscapes</li>
-                  <li>Daily Focus Streak & 7-Day Study Analytics</li>
-                  <li>Zero-Email Guest Mode Supported</li>
+                  <li>Smart Pomodoro Timer (25/5, 50/10, 90/20 + Auto-Next)</li>
+                  <li>Voice-to-Task Microphone + Instant Focus Sounds</li>
+                  <li>Daily Focus Streak & 7-Day Study Stats</li>
+                  <li>Private Guest Mode (No Email Needed)</li>
                 </ul>
                 <button
                   type="button"
@@ -5162,16 +5368,16 @@ function App() {
                   }}
                 >
                   <li>
-                    <strong>All 14+ 4K Worlds & AI Prompt Bar</strong>: Unlimited switching across{' '}
+                    <strong>All 15+ 4K Worlds & AI World Creator</strong>: Unlimited switching across{' '}
                     <em>
-                      Solo Leveling, Demon Slayer, Jujutsu Kaisen, One Piece, F1, Avengers, The
-                      Last of Us, Attack on Titan, Walking Dead, Cyberpunk, Naruto, Black Clover,
+                      Blue Lock, Solo Leveling, Demon Slayer, Jujutsu Kaisen, One Piece, F1, Avengers,
+                      The Last of Us, Attack on Titan, Walking Dead, Cyberpunk, Naruto, Black Clover,
                       Dark Fantasy
                     </em>{' '}
                     & custom worlds!
                   </li>
-                  <li>Spotify & Apple Music Dock + Built-In Soundscapes</li>
-                  <li>Microsoft OneNote & Calendar (.ics / Google) Sync</li>
+                  <li>Spotify & Apple Music Player + Built-In Focus Sounds</li>
+                  <li>Microsoft OneNote & Calendar Sync</li>
                   <li>PRO Golden Badge & Priority New Worlds</li>
                 </ul>
 
@@ -5233,9 +5439,9 @@ function App() {
             <div
               style={{
                 textAlign: 'center',
-                fontSize: '0.74rem',
-                color: '#cbd5e1',
-                padding: '0.55rem 0.75rem',
+                fontSize: '0.76rem',
+                color: '#e2e8f0',
+                padding: '0.6rem 0.8rem',
                 borderRadius: '10px',
                 background: 'rgba(34, 197, 94, 0.08)',
                 border: '1px solid rgba(74, 222, 128, 0.25)',
@@ -5244,62 +5450,6 @@ function App() {
               🔒 <strong>Secured by Stripe</strong> • Supports Apple Pay, Google Pay & Cards • Cancel
               anytime in 1 click • 7-Day No-Questions Refund Guarantee
             </div>
-
-            {isOwner && (
-              <div
-                style={{
-                  padding: '0.75rem',
-                  borderRadius: '10px',
-                  background: 'rgba(250, 204, 21, 0.08)',
-                  border: '1px solid rgba(250, 204, 21, 0.3)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px',
-                }}
-              >
-                <span style={{ fontSize: '0.76rem', color: '#fef08a', fontWeight: 700 }}>
-                  👑 Owner Stripe Setup ($1.99/mo & $14.99/yr — Only visible to {APP_CONFIG.OWNER_EMAIL}):
-                </span>
-                <span style={{ fontSize: '0.72rem', color: '#cbd5e1', lineHeight: 1.4 }}>
-                  Either set <code>STRIPE_SECRET_KEY</code> + <code>STRIPE_PRICE_MONTHLY</code> +{' '}
-                  <code>STRIPE_PRICE_ANNUAL</code> in Vercel for live API Checkout, OR paste your
-                  Stripe Payment Links (<code>dashboard.stripe.com/payment-links</code>) below:
-                </span>
-                <input
-                  type="url"
-                  className="input-field"
-                  placeholder="Monthly $1.99/mo Stripe Link (https://buy.stripe.com/...)"
-                  value={stripeCheckoutUrl}
-                  onChange={e => {
-                    setStripeCheckoutUrl(e.target.value);
-                    localStorage.setItem('pomodoro-stripe-url', e.target.value);
-                  }}
-                  style={{ padding: '0.45rem 0.75rem', fontSize: '0.76rem' }}
-                />
-                <input
-                  type="url"
-                  className="input-field"
-                  placeholder="Annual $14.99/yr Stripe Link (https://buy.stripe.com/...)"
-                  value={stripeAnnualUrl}
-                  onChange={e => {
-                    setStripeAnnualUrl(e.target.value);
-                    localStorage.setItem('pomodoro-stripe-annual-url', e.target.value);
-                  }}
-                  style={{ padding: '0.45rem 0.75rem', fontSize: '0.76rem' }}
-                />
-                <input
-                  type="url"
-                  className="input-field"
-                  placeholder="Optional Stripe Customer Portal Link (https://billing.stripe.com/p/login/...)"
-                  value={stripePortalUrl}
-                  onChange={e => {
-                    setStripePortalUrl(e.target.value);
-                    localStorage.setItem('pomodoro-stripe-portal-url', e.target.value);
-                  }}
-                  style={{ padding: '0.45rem 0.75rem', fontSize: '0.76rem' }}
-                />
-              </div>
-            )}
 
             <div
               style={{
@@ -5318,19 +5468,23 @@ function App() {
               <span>
                 Created by <strong>{APP_CONFIG.OWNER_NAME}</strong>
               </span>
-              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                <span
-                  style={{ color: '#cbd5e1', cursor: 'pointer', textDecoration: 'underline' }}
+              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="footer-link-btn"
+                  style={{ textDecoration: 'underline' }}
                   onClick={() => setShowLegalModal('refund')}
                 >
                   Refund Policy
-                </span>
-                <span
-                  style={{ color: '#cbd5e1', cursor: 'pointer', textDecoration: 'underline' }}
+                </button>
+                <button
+                  type="button"
+                  className="footer-link-btn"
+                  style={{ textDecoration: 'underline' }}
                   onClick={() => setShowLegalModal('privacy')}
                 >
                   Privacy
-                </span>
+                </button>
                 <a
                   href={APP_CONFIG.OWNER_LINKEDIN_URL}
                   target="_blank"
@@ -5345,23 +5499,28 @@ function App() {
         </div>
       )}
 
-      {/* MODAL 8: Owner-Only Admin Notification Inbox Drawer */}
+      {/* MODAL 8: Owner-Only Admin Inbox & Private Creator Integrations Setup */}
       {isOwner && showAdminInboxModal && (
         <div className="modal-backdrop" onClick={() => setShowAdminInboxModal(false)}>
           <div
             className="modal-card"
-            style={{ maxWidth: '600px' }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Owner Admin Panel"
+            style={{ maxWidth: '620px' }}
             onClick={e => e.stopPropagation()}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <h2>🔔 Owner Admin Notification Inbox</h2>
+                <h2>👑 Owner Admin Panel</h2>
                 <div style={{ fontSize: '0.75rem', color: '#fde047', marginTop: '2px' }}>
-                  👑 Visible only to {APP_CONFIG.OWNER_NAME} ({APP_CONFIG.OWNER_EMAIL})
+                  Private to {APP_CONFIG.OWNER_NAME} ({APP_CONFIG.OWNER_EMAIL}) — never shown to regular users
                 </div>
               </div>
               <button
+                type="button"
                 className="outline"
+                aria-label="Close Owner Admin Panel"
                 style={{ padding: '0.3rem 0.65rem', fontSize: '0.8rem' }}
                 onClick={() => setShowAdminInboxModal(false)}
               >
@@ -5369,103 +5528,263 @@ function App() {
               </button>
             </div>
 
-            <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-              All user feedback, survey responses, and new user sign-ins appear here AND are forwarded
-              to <strong>{APP_CONFIG.OWNER_EMAIL}</strong>.
-            </p>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                className={`theme-chip ${adminInboxTab === 'inbox' ? 'selected' : ''}`}
+                onClick={() => setAdminInboxTab('inbox')}
+              >
+                🔔 Feedback Inbox ({adminNotifications.length})
+              </button>
+              <button
+                type="button"
+                className={`theme-chip ${adminInboxTab === 'setup' ? 'selected' : ''}`}
+                onClick={() => setAdminInboxTab('setup')}
+              >
+                ⚙️ Creator Integrations
+              </button>
+            </div>
 
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px',
-                maxHeight: '340px',
-                overflowY: 'auto',
-              }}
-            >
-              {adminNotifications.length === 0 ? (
+            {adminInboxTab === 'inbox' ? (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                    Feedback & survey responses appear here and forward to <strong>{APP_CONFIG.OWNER_EMAIL}</strong>.
+                  </p>
+                  <button
+                    type="button"
+                    className="outline"
+                    style={{ padding: '0.38rem 0.7rem', fontSize: '0.74rem' }}
+                    onClick={handleExportUsersCsv}
+                  >
+                    📥 Export Users CSV
+                  </button>
+                </div>
+
                 <div
                   style={{
-                    padding: '2rem',
-                    textAlign: 'center',
-                    color: 'var(--text-muted)',
-                    border: '1px dashed rgba(255,255,255,0.15)',
-                    borderRadius: '12px',
-                    fontSize: '0.85rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                    maxHeight: '340px',
+                    overflowY: 'auto',
                   }}
                 >
-                  No notifications yet. Test submitting a 5-star rating or survey form to see it pop up
-                  here!
-                </div>
-              ) : (
-                adminNotifications.map(item => (
-                  <div
-                    key={item.id}
-                    style={{
-                      padding: '0.9rem 1rem',
-                      borderRadius: '14px',
-                      background: 'rgba(255,255,255,0.06)',
-                      border:
-                        item.type === 'new_user'
-                          ? '1px solid rgba(56, 189, 248, 0.4)'
-                          : '1px solid rgba(250, 204, 21, 0.45)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '4px',
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontWeight: 800, fontSize: '0.88rem' }}>
-                        {item.type === 'new_user'
-                          ? `🚀 New User: ${item.nickname}`
-                          : item.type === 'survey'
-                          ? `📋 Survey (${item.rating}⭐): ${item.nickname}`
-                          : `⭐ Instant Feedback (${item.rating}⭐): ${item.nickname}`}
-                      </span>
-                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                        {item.createdAt}
-                      </span>
+                  {adminNotifications.length === 0 ? (
+                    <div
+                      style={{
+                        padding: '2rem',
+                        textAlign: 'center',
+                        color: 'var(--text-muted)',
+                        border: '1px dashed rgba(255,255,255,0.15)',
+                        borderRadius: '12px',
+                        fontSize: '0.85rem',
+                      }}
+                    >
+                      No notifications yet. Test submitting a 5-star rating or survey form to see it pop up here!
                     </div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--accent)' }}>
-                      ✉️ {item.gmail}
-                      {item.favoriteTheme ? ` • Fav Theme: ${item.favoriteTheme}` : ''}
-                    </div>
-                    <div style={{ fontSize: '0.85rem', color: '#f8fafc', marginTop: '4px' }}>
-                      {item.message}
-                    </div>
-                    {item.featureRequest && (
-                      <div style={{ fontSize: '0.78rem', color: '#fde047' }}>
-                        Requested Theme/Feature: {item.featureRequest}
+                  ) : (
+                    adminNotifications.map(item => (
+                      <div
+                        key={item.id}
+                        style={{
+                          padding: '0.9rem 1rem',
+                          borderRadius: '14px',
+                          background: 'rgba(255,255,255,0.06)',
+                          border:
+                            item.type === 'new_user'
+                              ? '1px solid rgba(56, 189, 248, 0.4)'
+                              : '1px solid rgba(250, 204, 21, 0.45)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '4px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={{ fontWeight: 800, fontSize: '0.88rem' }}>
+                            {item.type === 'new_user'
+                              ? `🚀 New User: ${item.nickname}`
+                              : item.type === 'survey'
+                              ? `📋 Survey (${item.rating}⭐): ${item.nickname}`
+                              : `⭐ Instant Feedback (${item.rating}⭐): ${item.nickname}`}
+                          </span>
+                          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                            {item.createdAt}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--accent)' }}>
+                          ✉️ {item.gmail}
+                          {item.favoriteTheme ? ` • Fav Theme: ${item.favoriteTheme}` : ''}
+                        </div>
+                        <div style={{ fontSize: '0.85rem', color: '#f8fafc', marginTop: '4px' }}>
+                          {item.message}
+                        </div>
+                        {item.featureRequest && (
+                          <div style={{ fontSize: '0.78rem', color: '#fde047' }}>
+                            Requested Theme/Feature: {item.featureRequest}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    ))
+                  )}
+                </div>
+              </>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '420px', overflowY: 'auto', paddingRight: '4px' }}>
+                <p style={{ margin: 0, fontSize: '0.8rem', color: '#cbd5e1', lineHeight: 1.45 }}>
+                  Configure these <strong>once</strong> as the app creator (or paste them into{' '}
+                  <code>src/config/appConfig.ts</code> so they work for all visitors automatically).
+                  Normal users will only ever see simple 1-click buttons!
+                </p>
+
+                {/* 1. Spotify 1-Click Login Integration */}
+                <div style={{ padding: '0.85rem', borderRadius: '12px', background: 'rgba(29, 185, 84, 0.08)', border: '1px solid rgba(29, 185, 84, 0.35)', display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#86efac' }}>
+                    🎧 1-Click Spotify Login (For All Users)
                   </div>
-                ))
-              )}
-            </div>
+                  <div style={{ fontSize: '0.72rem', color: '#cbd5e1', lineHeight: 1.4 }}>
+                    Once you add your single Spotify App Client ID (from <code>developer.spotify.com/dashboard</code>), every normal user simply sees a green <strong>&ldquo;Log in with Spotify&rdquo;</strong> button!
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.7rem', color: '#cbd5e1' }}>
+                    <span>Redirect URI: <code>{getSpotifyRedirectUri()}</code></span>
+                    <button
+                      type="button"
+                      className="task-action-btn"
+                      onClick={() => {
+                        navigator.clipboard.writeText(getSpotifyRedirectUri()).then(() => {
+                          setCopiedRedirectUri(true);
+                          setTimeout(() => setCopiedRedirectUri(false), 2000);
+                        });
+                      }}
+                    >
+                      {copiedRedirectUri ? '✓ Copied' : 'Copy'}
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    className="input-field"
+                    placeholder="Spotify App Client ID (paste once here or in appConfig.ts)"
+                    value={spotifyClientId}
+                    onChange={e => {
+                      setSpotifyClientId(e.target.value);
+                      localStorage.setItem('pomodoro-spotify-client-id', e.target.value);
+                    }}
+                    style={{ padding: '0.5rem 0.7rem', fontSize: '0.78rem' }}
+                  />
+                </div>
+
+                {/* 2. Supabase Cloud Sync & Live Online Counter */}
+                <div style={{ padding: '0.85rem', borderRadius: '12px', background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.35)', display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#bae6fd' }}>
+                    ☁️ Cloud Sync & Global Online Counter (Supabase Free Tier)
+                  </div>
+                  <input
+                    type="url"
+                    className="input-field"
+                    placeholder="Supabase Project URL (https://xxxx.supabase.co)"
+                    value={supabaseUrlInput}
+                    onChange={e => {
+                      setSupabaseUrlInput(e.target.value);
+                      localStorage.setItem('pomodoro-supabase-url', e.target.value);
+                    }}
+                    style={{ padding: '0.5rem 0.7rem', fontSize: '0.78rem' }}
+                  />
+                  <input
+                    type="password"
+                    className="input-field"
+                    placeholder="Supabase Public Anon Key"
+                    value={supabaseAnonInput}
+                    onChange={e => {
+                      setSupabaseAnonInput(e.target.value);
+                      localStorage.setItem('pomodoro-supabase-anon-key', e.target.value);
+                    }}
+                    style={{ padding: '0.5rem 0.7rem', fontSize: '0.78rem' }}
+                  />
+                </div>
+
+                {/* 3. Stripe Pro Checkout Links */}
+                <div style={{ padding: '0.85rem', borderRadius: '12px', background: 'rgba(250, 204, 21, 0.08)', border: '1px solid rgba(250, 204, 21, 0.35)', display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#fef08a' }}>
+                    💳 Stripe Pro Payment Links ($1.99/mo & $14.99/yr)
+                  </div>
+                  <input
+                    type="url"
+                    className="input-field"
+                    placeholder="Monthly $1.99/mo Stripe Link (https://buy.stripe.com/...)"
+                    value={stripeCheckoutUrl}
+                    onChange={e => {
+                      setStripeCheckoutUrl(e.target.value);
+                      localStorage.setItem('pomodoro-stripe-url', e.target.value);
+                    }}
+                    style={{ padding: '0.5rem 0.7rem', fontSize: '0.78rem' }}
+                  />
+                  <input
+                    type="url"
+                    className="input-field"
+                    placeholder="Annual $14.99/yr Stripe Link (https://buy.stripe.com/...)"
+                    value={stripeAnnualUrl}
+                    onChange={e => {
+                      setStripeAnnualUrl(e.target.value);
+                      localStorage.setItem('pomodoro-stripe-annual-url', e.target.value);
+                    }}
+                    style={{ padding: '0.5rem 0.7rem', fontSize: '0.78rem' }}
+                  />
+                  <input
+                    type="url"
+                    className="input-field"
+                    placeholder="Optional Stripe Customer Portal Link"
+                    value={stripePortalUrl}
+                    onChange={e => {
+                      setStripePortalUrl(e.target.value);
+                      localStorage.setItem('pomodoro-stripe-portal-url', e.target.value);
+                    }}
+                    style={{ padding: '0.5rem 0.7rem', fontSize: '0.78rem' }}
+                  />
+                  <input
+                    type="url"
+                    className="input-field"
+                    placeholder="Optional Google Apps Script Activity Webhook URL"
+                    value={webhookUrl}
+                    onChange={e => {
+                      setWebhookUrl(e.target.value);
+                      localStorage.setItem('pomodoro-webhook-url', e.target.value);
+                    }}
+                    style={{ padding: '0.5rem 0.7rem', fontSize: '0.78rem' }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* MODAL 9: Account, Guest/Email Settings, Bonus World & Sign Out */}
+      {/* MODAL 9: Account, Accessibility (Easy View), Phone Sync & Sign Out */}
       {showAccountModal && (
         <div className="modal-backdrop" onClick={() => setShowAccountModal(false)}>
-          <div className="modal-card" onClick={e => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Account, Sync and Accessibility Settings"
+            onClick={e => e.stopPropagation()}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <h2>👤 Your Focus Arena Account</h2>
-                <div style={{ fontSize: '0.74rem', color: 'var(--accent)', marginTop: '2px' }}>
+                <h2>👤 Account &amp; Easy View</h2>
+                <div style={{ fontSize: '0.76rem', color: 'var(--accent)', marginTop: '2px' }}>
                   {isOwner
-                    ? '👑 Owner Account'
+                    ? '👑 Creator Account'
                     : isProMember
                     ? '💎 Pro Member'
                     : userProfile?.gmail
                     ? '🆓 Free Account'
-                    : '⚡ Private Guest Mode (No Email Stored)'}
+                    : '⚡ Private Guest Mode (No Email Needed)'}
                 </div>
               </div>
               <button
                 type="button"
                 className="outline"
+                aria-label="Close Account settings"
                 style={{ padding: '0.3rem 0.65rem', fontSize: '0.8rem' }}
                 onClick={() => setShowAccountModal(false)}
               >
@@ -5477,30 +5796,68 @@ function App() {
               style={{
                 padding: '0.85rem 1rem',
                 borderRadius: '14px',
-                background: 'rgba(255,255,255,0.04)',
-                border: '1px solid rgba(255,255,255,0.1)',
+                background: 'rgba(255,255,255,0.05)',
+                border: '1px solid rgba(255,255,255,0.12)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '6px',
-                fontSize: '0.82rem',
+                fontSize: '0.84rem',
               }}
             >
               <div>
-                <strong>Nickname:</strong> {userProfile?.nickname || assistantName}
+                <strong>Name:</strong> {userProfile?.nickname || assistantName}
               </div>
               <div>
-                <strong>Email:</strong>{' '}
-                {userProfile?.gmail ? userProfile.gmail : <span style={{ color: '#94a3b8' }}>Not linked (Guest Mode)</span>}
-              </div>
-              <div>
-                <strong>Anonymous Session ID:</strong>{' '}
-                <code style={{ fontSize: '0.75rem', color: '#94a3b8' }}>{visitorId}</code>
-              </div>
-              <div>
-                <strong>Free Unlocked Worlds:</strong> Dragon Ball Super
+                <strong>Unlocked Free Worlds:</strong> Dragon Ball Super
                 {claimedBonusThemeId && PRESET_THEMES[claimedBonusThemeId]
                   ? ` + 🎁 ${PRESET_THEMES[claimedBonusThemeId].name}`
-                  : ' + 1 Unclaimed Bonus World!'}
+                  : ' + 1 Free Bonus World waiting to claim!'}
+              </div>
+            </div>
+
+            {/* High-Accessibility Display & Comfort Controls */}
+            <div
+              style={{
+                padding: '0.85rem 0.95rem',
+                borderRadius: '14px',
+                background: 'rgba(168, 85, 247, 0.08)',
+                border: '1px solid rgba(168, 85, 247, 0.35)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}
+            >
+              <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#f8fafc' }}>
+                ♿ Easy Reading &amp; Accessibility
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`theme-chip ${a11yLargeText ? 'selected' : ''}`}
+                  aria-pressed={a11yLargeText}
+                  onClick={() => setA11yLargeText(prev => !prev)}
+                  style={{ flex: 1, minWidth: '125px', padding: '0.52rem 0.7rem', fontSize: '0.78rem' }}
+                >
+                  {a11yLargeText ? '✓ Larger Text' : 'Aa+ Larger Text'}
+                </button>
+                <button
+                  type="button"
+                  className={`theme-chip ${a11yHighContrast ? 'selected' : ''}`}
+                  aria-pressed={a11yHighContrast}
+                  onClick={() => setA11yHighContrast(prev => !prev)}
+                  style={{ flex: 1, minWidth: '125px', padding: '0.52rem 0.7rem', fontSize: '0.78rem' }}
+                >
+                  {a11yHighContrast ? '✓ High Contrast' : '◐ High Contrast'}
+                </button>
+                <button
+                  type="button"
+                  className={`theme-chip ${a11yReduceMotion ? 'selected' : ''}`}
+                  aria-pressed={a11yReduceMotion}
+                  onClick={() => setA11yReduceMotion(prev => !prev)}
+                  style={{ flex: 1, minWidth: '125px', padding: '0.52rem 0.7rem', fontSize: '0.78rem' }}
+                >
+                  {a11yReduceMotion ? '✓ Calm Motion' : '⏸️ Reduce Motion'}
+                </button>
               </div>
             </div>
 
@@ -5538,13 +5895,13 @@ function App() {
                 if (nextKey && isCloudSyncConfigured()) {
                   const cloud = await pullCloudProfileSnapshot(nextKey);
                   if (cloud && (cloud.tasks.length > 0 || cloud.powerLevel > powerLevel)) {
-                    applySyncedSnapshot(cloud, `☁️ Synced ${cleanNick}'s tasks & streak from cloud!`);
+                    applySyncedSnapshot(cloud, `☁️ Synced ${cleanNick}'s tasks & streak!`);
                   } else {
                     await pushCloudProfileSnapshot(nextKey, {
                       ...buildCurrentSyncSnapshot(),
                       username: cleanNick,
                     });
-                    setWelcomeThemeBanner(`☁️ Cloud sync enabled for ${cleanNick}!`);
+                    setWelcomeThemeBanner(`☁️ Saved & synced for ${cleanNick}!`);
                     setTimeout(() => setWelcomeThemeBanner(null), 3500);
                   }
                 } else {
@@ -5555,13 +5912,14 @@ function App() {
               }}
               style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}
             >
-              <label style={{ fontSize: '0.78rem', fontWeight: 700, color: '#e2e8f0' }}>
-                Username & Cross-Device Sync PIN (No Email Needed):
+              <label htmlFor="account-username" style={{ fontSize: '0.8rem', fontWeight: 700, color: '#f8fafc' }}>
+                Your Name &amp; Optional 4-Digit Sync PIN (No Email Needed):
               </label>
               <input
+                id="account-username"
                 type="text"
                 className="input-field"
-                placeholder="Your Username (e.g., Isagi11)"
+                placeholder="Your Name or Username (e.g., Isagi11)"
                 value={nicknameInput}
                 onChange={e => setNicknameInput(e.target.value)}
               />
@@ -5569,25 +5927,27 @@ function App() {
                 type="password"
                 inputMode="numeric"
                 maxLength={12}
+                aria-label="Optional 4-digit PIN for syncing across devices"
                 className="input-field"
-                placeholder="4-Digit Sync PIN (enter same Username + PIN on phone to sync!)"
+                placeholder="Optional 4-Digit PIN (use same Name + PIN on phone)"
                 value={syncPinInput}
                 onChange={e => setSyncPinInput(e.target.value)}
               />
               <input
                 type="email"
+                aria-label="Optional email address"
                 className="input-field"
-                placeholder="Optional Email (only for Pro receipts / Owner login)"
+                placeholder="Optional Email (only needed for Pro receipts)"
                 value={gmailInput}
                 onChange={e => setGmailInput(e.target.value)}
               />
-              <button type="submit">✓ Save Profile & Sync Account</button>
+              <button type="submit">✓ Save Changes</button>
             </form>
 
-            {/* Cross-Device Cloud Sync & Instant Phone Transfer Box */}
+            {/* Effortless 1-Tap Phone / Tablet Sync Box */}
             <div
               style={{
-                padding: '0.8rem 0.9rem',
+                padding: '0.85rem 0.95rem',
                 borderRadius: '14px',
                 background: 'rgba(56, 189, 248, 0.08)',
                 border: '1px solid rgba(56, 189, 248, 0.35)',
@@ -5596,85 +5956,100 @@ function App() {
                 gap: '8px',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#bae6fd' }}>
-                  ☁️ Sync Tasks, Streak & Achievements to Phone / Tablet
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#bae6fd' }}>
+                  📲 Move Your Tasks &amp; Streak to Another Device
                 </span>
-                <span style={{ fontSize: '0.68rem', color: isCloudSyncConfigured() ? '#4ade80' : '#fde047', fontWeight: 700 }}>
-                  {isCloudSyncConfigured()
-                    ? cloudSyncStatus === 'syncing'
-                      ? '⏳ Syncing...'
-                      : '● Cloud Auto-Sync ON'
-                    : '⚡ Instant Link Mode'}
-                </span>
+                {isCloudSyncConfigured() && (
+                  <span style={{ fontSize: '0.7rem', color: '#4ade80', fontWeight: 700 }}>
+                    {cloudSyncStatus === 'syncing' ? '⏳ Syncing...' : '● Auto-Sync ON'}
+                  </span>
+                )}
               </div>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              <div style={{ fontSize: '0.76rem', color: '#cbd5e1', lineHeight: 1.4 }}>
+                Tap below to send yourself a magic link (via text, WhatsApp, or email). Open that link on your phone or tablet and all your tasks &amp; streaks appear instantly!
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  className="outline"
-                  style={{ flex: 1, fontSize: '0.74rem', padding: '0.45rem 0.65rem' }}
-                  onClick={() => {
+                  style={{ flex: 1, fontSize: '0.8rem', padding: '0.58rem 0.85rem' }}
+                  onClick={async () => {
                     const code = encodePortableSyncCode(buildCurrentSyncSnapshot());
                     const syncUrl = `${window.location.origin}${window.location.pathname}?sync=${encodeURIComponent(code)}`;
+                    if (typeof navigator !== 'undefined' && navigator.share) {
+                      try {
+                        await navigator.share({
+                          title: 'My Focus Arena Progress',
+                          text: 'Open this link on your phone or tablet to load your Focus Arena tasks & streak:',
+                          url: syncUrl,
+                        });
+                        setPortableSyncFeedback('✓ Magic link shared! Open it on your other device.');
+                        setTimeout(() => setPortableSyncFeedback(''), 5000);
+                        return;
+                      } catch {
+                        // User cancelled share sheet or unsupported — fall through to copy
+                      }
+                    }
                     navigator.clipboard
                       .writeText(syncUrl)
                       .then(() => {
                         setPortableSyncFeedback(
-                          '✓ Sync Link copied! Open it on your phone/iPad to transfer all tasks, streak & achievements instantly.'
+                          '✓ Magic Link copied! Send it to your phone (text, WhatsApp, or email) and tap it.'
                         );
-                        setTimeout(() => setPortableSyncFeedback(''), 5000);
+                        setTimeout(() => setPortableSyncFeedback(''), 5500);
                       })
                       .catch(() => {
-                        setPortableSyncFeedback('Copy failed — use the Sync Code box instead.');
+                        setPortableSyncFeedback('Please tap again to copy your Magic Link.');
                       });
                   }}
                 >
-                  📲 Copy Sync Link for Phone
+                  📲 Send Progress to Phone / Tablet
                 </button>
-                <button
-                  type="button"
-                  className="outline"
-                  style={{ flex: 1, fontSize: '0.74rem', padding: '0.45rem 0.65rem' }}
-                  onClick={() => {
-                    const code = encodePortableSyncCode(buildCurrentSyncSnapshot());
-                    navigator.clipboard.writeText(code).then(() => {
-                      setPortableSyncFeedback('✓ Sync Code copied! Paste it on your other device.');
+              </div>
+
+              <button
+                type="button"
+                className="footer-link-btn"
+                style={{ alignSelf: 'flex-start', fontSize: '0.75rem', color: '#7dd3fc', textDecoration: 'underline' }}
+                onClick={() => setShowManualTransferInput(prev => !prev)}
+              >
+                {showManualTransferInput ? 'Hide paste box ▴' : 'Have a link from another device? Paste it here ▾'}
+              </button>
+
+              {showManualTransferInput && (
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <input
+                    type="text"
+                    className="input-field"
+                    aria-label="Paste your Magic Link from another device"
+                    placeholder="Paste your Magic Link here..."
+                    value={portableSyncCodeInput}
+                    onChange={e => setPortableSyncCodeInput(e.target.value)}
+                    style={{ padding: '0.45rem 0.7rem', fontSize: '0.78rem', flex: 1 }}
+                  />
+                  <button
+                    type="button"
+                    style={{ padding: '0.45rem 0.85rem', fontSize: '0.78rem' }}
+                    onClick={() => {
+                      const decoded = decodePortableSyncCode(portableSyncCodeInput);
+                      if (!decoded) {
+                        setPortableSyncFeedback('⚠️ That link does not look right. Try copying a fresh Magic Link from your other device.');
+                        return;
+                      }
+                      applySyncedSnapshot(decoded, `☁️ Loaded ${decoded.tasks.length} tasks & streak!`);
+                      setPortableSyncCodeInput('');
+                      setShowManualTransferInput(false);
+                      setPortableSyncFeedback('✓ All tasks, streak & badges loaded!');
                       setTimeout(() => setPortableSyncFeedback(''), 4000);
-                    });
-                  }}
-                >
-                  📋 Copy Sync Code
-                </button>
-              </div>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <input
-                  type="text"
-                  className="input-field"
-                  placeholder="Paste Sync Code (FA1-...) from another device..."
-                  value={portableSyncCodeInput}
-                  onChange={e => setPortableSyncCodeInput(e.target.value)}
-                  style={{ padding: '0.42rem 0.65rem', fontSize: '0.74rem', flex: 1 }}
-                />
-                <button
-                  type="button"
-                  style={{ padding: '0.42rem 0.75rem', fontSize: '0.74rem' }}
-                  onClick={() => {
-                    const decoded = decodePortableSyncCode(portableSyncCodeInput);
-                    if (!decoded) {
-                      setPortableSyncFeedback('⚠️ Invalid sync code. Copy a fresh code from your other device.');
-                      return;
-                    }
-                    applySyncedSnapshot(decoded, `☁️ Imported ${decoded.tasks.length} tasks & streak!`);
-                    setPortableSyncCodeInput('');
-                    setPortableSyncFeedback('✓ All tasks, streak & achievements synced!');
-                    setTimeout(() => setPortableSyncFeedback(''), 4000);
-                  }}
-                >
-                  Import
-                </button>
-              </div>
+                    }}
+                  >
+                    Load
+                  </button>
+                </div>
+              )}
+
               {portableSyncFeedback && (
-                <div style={{ fontSize: '0.72rem', color: '#86efac', fontWeight: 600 }}>
+                <div role="status" aria-live="polite" style={{ fontSize: '0.75rem', color: '#86efac', fontWeight: 600 }}>
                   {portableSyncFeedback}
                 </div>
               )}
@@ -5725,7 +6100,14 @@ function App() {
       {/* MODAL 10: Focus Analytics, Daily Study Streak & 7-Day Activity Chart */}
       {showStatsModal && (
         <div className="modal-backdrop" onClick={() => setShowStatsModal(false)}>
-          <div className="modal-card" style={{ maxWidth: '560px' }} onClick={e => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Focus Stats and Study Streak"
+            style={{ maxWidth: '560px' }}
+            onClick={e => e.stopPropagation()}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <h2>📊 Focus Analytics & Streak</h2>
@@ -5847,7 +6229,14 @@ function App() {
       {/* MODAL 11: Privacy Policy, Terms of Service & Refund Policy (Stripe & Public Trust) */}
       {showLegalModal && (
         <div className="modal-backdrop" onClick={() => setShowLegalModal(null)}>
-          <div className="modal-card" style={{ maxWidth: '560px' }} onClick={e => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Privacy, Terms, and Refund Policy"
+            style={{ maxWidth: '560px' }}
+            onClick={e => e.stopPropagation()}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h2>
                 {showLegalModal === 'privacy'
@@ -5874,8 +6263,8 @@ function App() {
                     your browser.
                   </p>
                   <p style={{ margin: 0 }}>
-                    <strong>Voice Dictation:</strong> Microphone audio is processed locally in your
-                    browser (Web Speech / local Web Worker) and is never stored on our servers.
+                    <strong>Voice-to-Task Microphone:</strong> Your voice is converted to text
+                    privately right on your device — audio is never recorded or stored on our servers.
                   </p>
                   <p style={{ margin: 0 }}>
                     <strong>Payments:</strong> All Pro subscriptions are processed securely by{' '}

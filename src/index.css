@@ -962,9 +962,13 @@ h1, h2, h3 {
 
   z-index: 45;
 
-  width: 380px;
+  width: 390px;
 
   max-width: 92vw;
+
+  max-height: 82vh;
+
+  overflow-y: auto;
 
   background: rgba(15, 23, 42, 0.92);
 
@@ -1697,5 +1701,151 @@ h1, h2, h3 {
   .modal-card {
     max-height: 88dvh !important;
     padding: 0.95rem 1rem !important;
+  }
+}
+
+/* Semantic Button Resets for Panel Collapse Toggles & Footer Links */
+button.toggle-btn {
+  padding: 0;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--primary);
+  box-shadow: none;
+  animation: none;
+}
+
+button.toggle-btn:hover {
+  transform: translateY(-50%);
+  background: var(--primary);
+  box-shadow: 0 0 15px var(--primary-glow);
+  filter: none;
+}
+
+button.toggle-left {
+  border-radius: 0 16px 16px 0;
+  border-left: none;
+}
+
+button.toggle-right {
+  border-radius: 16px 0 0 16px;
+  border-right: none;
+}
+
+button.footer-link-btn {
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  margin: 0;
+  color: #cbd5e1;
+  font-size: inherit;
+  font-weight: 600;
+  border-radius: 6px;
+  box-shadow: none;
+  animation: none;
+  cursor: pointer;
+}
+
+button.footer-link-btn:hover {
+  transform: none;
+  box-shadow: none;
+  filter: none;
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+/* ==========================================================================
+   HIGH ACCESSIBILITY & VISUAL COMFORT (Keyboard Focus, Large Text, High Contrast, Calm Motion)
+   ========================================================================== */
+
+/* Clear, unmistakable keyboard focus ring for keyboard & assistive-tech navigation */
+:is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #38bdf8 !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.25) !important;
+}
+
+/* Larger Text Mode (Easy Reading) */
+html.a11y-large-text {
+  font-size: 114%;
+}
+
+html.a11y-large-text .nav-pill {
+  font-size: 0.86rem;
+  padding: 0.5rem 0.95rem;
+}
+
+html.a11y-large-text .task-item {
+  padding: 1rem 1.05rem;
+}
+
+html.a11y-large-text .modal-card {
+  max-width: 580px;
+}
+
+/* High Contrast Mode (WCAG AAA legibility over dark backgrounds) */
+html.a11y-high-contrast {
+  --glass-bg: rgba(5, 9, 20, 0.93);
+  --glass-border: rgba(255, 255, 255, 0.45);
+  --text-main: #ffffff;
+  --text-muted: #f1f5f9;
+  --bg-overlay: rgba(2, 6, 23, 0.82);
+}
+
+html.a11y-high-contrast .panel,
+html.a11y-high-contrast .modal-card,
+html.a11y-high-contrast .music-floating-dock,
+html.a11y-high-contrast .top-nav-bar,
+html.a11y-high-contrast .creator-footer-bar {
+  background: rgba(5, 9, 20, 0.95) !important;
+  border-color: rgba(255, 255, 255, 0.48) !important;
+}
+
+html.a11y-high-contrast .input-field,
+html.a11y-high-contrast .nav-pill,
+html.a11y-high-contrast .theme-chip,
+html.a11y-high-contrast .task-item,
+html.a11y-high-contrast .task-action-btn {
+  border-color: rgba(255, 255, 255, 0.4) !important;
+  color: #ffffff !important;
+}
+
+html.a11y-high-contrast h1,
+html.a11y-high-contrast h2,
+html.a11y-high-contrast h3 {
+  background: none;
+  -webkit-text-fill-color: #ffffff;
+  color: #ffffff;
+}
+
+/* Reduce Motion Mode (User toggle OR OS prefers-reduced-motion) */
+html.a11y-reduce-motion *,
+html.a11y-reduce-motion *::before,
+html.a11y-reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-container.dbz-bg,
+  button,
+  .achievement-toast,
+  .voice-status-banner {
+    animation: none !important;
+  }
+}
+
+/* Comfortable Mobile Touch Targets (WCAG 44x44px minimum) */
+@media (max-width: 767px) {
+  .nav-pill,
+  .theme-chip,
+  .task-action-btn,
+  .music-floating-dock button {
+    min-height: 40px;
+  }
+  .music-floating-dock {
+    bottom: calc(4.8rem + env(safe-area-inset-bottom, 0px));
+    max-height: 76dvh;
+    overflow-y: auto;
   }
 }

@@ -239,7 +239,20 @@ export function encodePortableSyncCode(snapshot: CloudSyncSnapshot): string {
 
 export function decodePortableSyncCode(code: string): CloudSyncSnapshot | null {
   try {
-    const clean = code.trim();
+    let clean = code.trim();
+    // Allow normal users to paste the entire Magic Sync Link URL directly
+    if (clean.includes('sync=')) {
+      try {
+        const parsedUrl = new URL(clean);
+        const syncParam = parsedUrl.searchParams.get('sync');
+        if (syncParam) clean = syncParam.trim();
+      } catch {
+        const idx = clean.indexOf('sync=');
+        if (idx >= 0) {
+          clean = decodeURIComponent(clean.slice(idx + 5).split('&')[0]).trim();
+        }
+      }
+    }
     const rawB64 = clean.startsWith('FA1-') ? clean.slice(4) : clean;
     const padded = rawB64.replace(/-/g, '+').replace(/_/g, '/');
     const binary = atob(padded);
