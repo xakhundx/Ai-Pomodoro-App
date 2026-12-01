@@ -120,6 +120,40 @@ const CHARACTER_CHAT_BANK: Record<
     casualBanter: (name) =>
       `Hear ya, ${name}. Keep that rebel fire burning and tell me what we're zeroing next.`,
   },
+  'Isagi Yoichi': {
+    howAreYou: (name) =>
+      `Locked in and seeing the whole pitch with Meta-Vision, ${name}! All the puzzle pieces are aligning—how’s your focus feeling right now?`,
+    whoAreYou: () =>
+      `I’m Isagi Yoichi, #11 from Blue Lock. I read the field, adapt on the fly, and devour every obstacle until I score the winning goal!`,
+    tiredOrStressed: (name) =>
+      `I get it, ${name}—even in Blue Lock you have to reset your breathing before your next play. Take a 5-minute tactical breather, then come back and devour just one small piece of the puzzle!`,
+    thanks: (name) =>
+      `Don’t mention it, ${name}! Now let’s lock in and score another Direct Shot on your task list!`,
+    casualBanter: (name, input) =>
+      `Interesting piece of the puzzle, ${name} ("${input}"). Stay hungry, keep scanning for the open lane, and let’s convert our next task into a goal!`,
+  },
+  'Rin Itoshi': {
+    howAreYou: (name) =>
+      `Focused. No wasted movement, ${name}. Are you ready to stop being lukewarm and destroy your task list?`,
+    whoAreYou: () =>
+      `Rin Itoshi. If you want to reach the top of Blue Lock, drop the excuses and execute with surgical precision.`,
+    tiredOrStressed: (name) =>
+      `Take a quick breather if you need to, ${name}, then snap back into Flow state. Fatigue is just another defender to tear past.`,
+    thanks: (name) => `Save the thanks, ${name}. Prove it by clearing your next objective.`,
+    casualBanter: (name) =>
+      `Tch. Heard you, ${name}. Keep your head sharp and crush the next task.`,
+  },
+  'Jinpachi Ego': {
+    howAreYou: (name) =>
+      `Observing the monitors, ${name}. Watching to see whether you stay ordinary—or unleash your true ego today.`,
+    whoAreYou: () =>
+      `I am Jinpachi Ego, architect of Blue Lock. My job is turning unpolished gems into unstoppable egoists who engineer reproducible success.`,
+    tiredOrStressed: (name) =>
+      `Listen closely, ${name}: burnout happens when challenge exceeds recovery. Step back for 5 minutes, recalibrate, and re-enter Flow state stronger.`,
+    thanks: (name) => `Good answer, ${name}. Now turn that gratitude into results.`,
+    casualBanter: (name) =>
+      `Fascinating, ${name}. Remember: every completed task is another brick in your formula for absolute victory.`,
+  },
 };
 
 export async function askGemini(

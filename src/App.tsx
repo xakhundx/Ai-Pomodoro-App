@@ -10,6 +10,29 @@ import {
 import { APP_CONFIG } from './config/appConfig';
 import { getOrCreateVisitorId, trackAnonymousEvent } from './services/analytics';
 import { soundscapeEngine, SoundscapeType } from './services/soundscapes';
+import {
+  SpotifyLivePlayback,
+  startSpotifyPkceLogin,
+  handleSpotifyOAuthCallback,
+  isSpotifyAccountConnected,
+  disconnectSpotifyAccount,
+  fetchExternalSpotifyPlayback,
+  controlExternalSpotify,
+  getSpotifyRedirectUri,
+} from './services/spotifyAuth';
+import {
+  LiveOnlineUser,
+  CloudSyncSnapshot,
+  isCloudSyncConfigured,
+  deriveSyncAccountKey,
+  sendPresenceHeartbeat,
+  removePresenceHeartbeat,
+  fetchRealTimeOnlineUsers,
+  pushCloudProfileSnapshot,
+  pullCloudProfileSnapshot,
+  encodePortableSyncCode,
+  decodePortableSyncCode,
+} from './services/cloudSync';
 import './index.css';
 
 // Code-split heavy Three.js / WebGL 3D Core so initial mobile & desktop UI loads instantaneously
@@ -17,9 +40,11 @@ const AvatarCanvas = React.lazy(() => import('./components/AvatarCanvas'));
 
 interface UserProfile {
   nickname: string;
-  gmail: string; // Optional — empty string for Guest Mode
+  gmail: string; // Optional — no longer required!
   visitorId?: string;
   isGuest?: boolean;
+  syncPin?: string;
+  accountKey?: string;
   claimedBonusThemeId?: string | null;
   interestPrompt: string;
   joinedAt: string;
@@ -495,12 +520,16 @@ function App() {
 
   // Sign Out / Switch Account cleanly
   const handleSignOut = () => {
+    void removePresenceHeartbeat(visitorId);
     soundscapeEngine.stop();
     setActiveSoundscape('off');
     setIsRunning(false);
     localStorage.removeItem('pomodoro-user-profile');
+    localStorage.removeItem('pomodoro-sync-account-key');
     setUserProfile(null);
+    setAccountSyncKey('');
     setNicknameInput('');
+    setSyncPinInput('');
     setGmailInput('');
     setOnboardingError('');
     setShowAccountModal(false);
@@ -547,7 +576,44 @@ function App() {
     });
   }, []);
 
-  // Official Spotify IFrame API Controller + 1-Click Music Play / Pause
+  // Task Privacy Screen Toggle (Blurs/Hides all written tasks with 1 click!)
+  const [isTasksPrivate, setIsTasksPrivate] = useState<boolean>(
+    () => localStorage.getItem('pomodoro-tasks-private') === 'true'
+  );
+  const toggleTasksPrivacy = () => {
+    setIsTasksPrivate(prev => {
+      const next = !prev;
+      localStorage.setItem('pomodoro-tasks-private', String(next));
+      if (next) setHoveredTaskId(null);
+      return next;
+    });
+  };
+
+  // Username-Only Cross-Device Cloud Sync & Real-Time Online Presence States
+  const [syncPinInput, setSyncPinInput] = useState<string>(userProfile?.syncPin || '');
+  const [accountSyncKey, setAccountSyncKey] = useState<string>(
+    () => userProfile?.accountKey || localStorage.getItem('pomodoro-sync-account-key') || ''
+  );
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<'local' | 'syncing' | 'synced' | 'error'>(
+    () => (isCloudSyncConfigured() ? 'synced' : 'local')
+  );
+  const [liveOnlineUsers, setLiveOnlineUsers] = useState<LiveOnlineUser[]>([]);
+  const [portableSyncCodeInput, setPortableSyncCodeInput] = useState('');
+  const [portableSyncFeedback, setPortableSyncFeedback] = useState('');
+  const [supabaseUrlInput, setSupabaseUrlInput] = useState<string>(
+    () => localStorage.getItem('pomodoro-supabase-url') || APP_CONFIG.SUPABASE_URL
+  );
+  const [supabaseAnonInput, setSupabaseAnonInput] = useState<string>(
+    () => localStorage.getItem('pomodoro-supabase-anon-key') || APP_CONFIG.SUPABASE_ANON_KEY
+  );
+
+  // Real Spotify Account OAuth PKCE External App Sync + Embed Hub
+  const [spotifyClientId, setSpotifyClientId] = useState<string>(
+    () => localStorage.getItem('pomodoro-spotify-client-id') || APP_CONFIG.SPOTIFY_CLIENT_ID
+  );
+  const [spotifyConnected, setSpotifyConnected] = useState<boolean>(() => isSpotifyAccountConnected());
+  const [spotifyLiveTrack, setSpotifyLiveTrack] = useState<SpotifyLivePlayback | null>(null);
+  const [showSpotifySetupBox, setShowSpotifySetupBox] = useState<boolean>(false);
   const [isMusicPlaying, setIsMusicPlaying] = useState(false);
   const [activeMusicEmbed, setActiveMusicEmbed] = useState<string>(() => {
     return localStorage.getItem('pomodoro-music-embed') || MUSIC_PRESETS[0].embedUrl;
@@ -556,6 +622,79 @@ function App() {
   const [musicError, setMusicError] = useState('');
   const spotifyEmbedContainerRef = useRef<HTMLDivElement | null>(null);
   const spotifyControllerRef = useRef<any>(null);
+
+  // Complete Spotify OAuth PKCE redirect callback on page load
+  useEffect(() => {
+    if (!spotifyClientId) return;
+    handleSpotifyOAuthCallback(spotifyClientId).then(connected => {
+      if (connected) {
+        setSpotifyConnected(true);
+        setWelcomeThemeBanner('🎧 Spotify Account Connected! Live external playback sync is now active.');
+        setTimeout(() => setWelcomeThemeBanner(null), 4500);
+      }
+    });
+  }, [spotifyClientId]);
+
+  // Poll Real External Spotify App Playback every 5s when connected
+  useEffect(() => {
+    if (!spotifyConnected || !spotifyClientId) {
+      setSpotifyLiveTrack(null);
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      if (document.visibilityState === 'hidden') return;
+      const track = await fetchExternalSpotifyPlayback(spotifyClientId);
+      if (!cancelled) {
+        setSpotifyLiveTrack(track);
+        if (track) setIsMusicPlaying(track.isPlaying);
+      }
+    };
+    void poll();
+    const timer = window.setInterval(poll, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [spotifyConnected, spotifyClientId]);
+
+  const handleConnectSpotify = async () => {
+    setMusicError('');
+    if (!spotifyClientId.trim()) {
+      setShowSpotifySetupBox(true);
+      setMusicError(
+        'Enter your free Spotify Client ID below (from developer.spotify.com/dashboard) to connect your Spotify account.'
+      );
+      return;
+    }
+    try {
+      await startSpotifyPkceLogin(spotifyClientId);
+    } catch (err: any) {
+      setMusicError(err?.message || 'Could not start Spotify login.');
+    }
+  };
+
+  const handleDisconnectSpotify = () => {
+    disconnectSpotifyAccount();
+    setSpotifyConnected(false);
+    setSpotifyLiveTrack(null);
+    setIsMusicPlaying(false);
+  };
+
+  const handleExternalSpotifyControl = async (action: 'play' | 'pause' | 'next' | 'previous') => {
+    if (!spotifyConnected || !spotifyClientId) return;
+    const ok = await controlExternalSpotify(spotifyClientId, action);
+    if (!ok) {
+      setMusicError('Playback control requires an active Spotify device (and Spotify Premium).');
+      return;
+    }
+    setMusicError('');
+    setTimeout(async () => {
+      const track = await fetchExternalSpotifyPlayback(spotifyClientId);
+      setSpotifyLiveTrack(track);
+      if (track) setIsMusicPlaying(track.isPlaying);
+    }, 450);
+  };
 
   // Extract Spotify URI (e.g. spotify:playlist:37i9dQZF1DWZeKCadgRdKQ) from embed URL
   const getSpotifyUriFromUrl = (url: string): string => {
@@ -566,7 +705,7 @@ function App() {
     return 'spotify:playlist:37i9dQZF1DWZeKCadgRdKQ';
   };
 
-  // Load Official Spotify Embed IFrame API so top-bar button & Spotify widget stay in sync
+  // Load Official Spotify Embed IFrame API as built-in fallback dock player
   useEffect(() => {
     const uri = getSpotifyUriFromUrl(activeMusicEmbed);
 
@@ -587,7 +726,7 @@ function App() {
         (EmbedController: any) => {
           spotifyControllerRef.current = EmbedController;
           EmbedController.addListener('playback_update', (e: any) => {
-            if (e && e.data && typeof e.data.isPaused === 'boolean') {
+            if (e && e.data && typeof e.data.isPaused === 'boolean' && !spotifyConnected) {
               setIsMusicPlaying(!e.data.isPaused);
             }
           });
@@ -610,7 +749,7 @@ function App() {
         document.body.appendChild(script);
       }
     }
-  }, [activeMusicEmbed]);
+  }, [activeMusicEmbed, spotifyConnected]);
 
   const handleSelectMusicPreset = (preset: MusicPreset) => {
     setActiveMusicEmbed(preset.embedUrl);
@@ -618,15 +757,13 @@ function App() {
     setMusicError('');
   };
 
-  // Toggle Music ON/OFF directly when clicking the top-bar Music button!
+  // Top-bar Spotify/Music Sync Button: Controls real external Spotify app when connected, or opens Connect Hub!
   const handleToggleMusicButton = () => {
-    if (spotifyControllerRef.current && spotifyControllerRef.current.togglePlay) {
-      spotifyControllerRef.current.togglePlay();
-      setIsMusicPlaying(prev => !prev);
-    } else {
-      setIsMusicPlaying(prev => !prev);
-      setShowMusicDock(true);
+    if (spotifyConnected && spotifyLiveTrack) {
+      void handleExternalSpotifyControl(spotifyLiveTrack.isPlaying ? 'pause' : 'play');
+      return;
     }
+    setShowMusicDock(prev => !prev);
   };
 
   // Post-Session Reminder & Calendar/OneNote Sync State
@@ -929,8 +1066,9 @@ function App() {
             }
           } else if (msg.status === 'loading') {
             whisperModelReadyRef.current = false;
+            const pct = typeof msg.progress === 'number' && msg.progress > 0 ? ` (${msg.progress}%)` : '';
             if (pendingWorkerJobsRef.current > 0) {
-              setVoiceStatusText('🧠 Loading AI voice engine (1st time ~3s)...');
+              setVoiceStatusText(`🧠 Loading AI speech model${pct}...`);
             }
           } else if (msg.status === 'error') {
             if (pendingWorkerJobsRef.current > 0) {
@@ -1075,7 +1213,7 @@ function App() {
       const a = Math.abs(resampled[i]);
       if (a > maxAbs) maxAbs = a;
     }
-    if (maxAbs < 0.004) return false;
+    if (maxAbs < 0.0015) return false;
     if (maxAbs < 0.78) {
       const gain = 0.85 / maxAbs;
       for (let i = 0; i < resampled.length; i++) {
@@ -1186,7 +1324,6 @@ function App() {
     }
 
     const pendingChunks = [...pcmChunksRef.current];
-    const hadSpeech = speechFrameCountRef.current >= 1;
     const sr = micAudioCtxRef.current?.sampleRate || 16000;
     const webSpeechHandledIt = webSpeechGotResultRef.current;
 
@@ -1205,8 +1342,9 @@ function App() {
       pendingAutoAddRef.current = true;
     }
 
+    // Always attempt transcription on Stop / Add Task whenever audio chunks were recorded (no VAD drop!)
     let dispatchedToWorker = false;
-    if (flushPendingAudio && !webSpeechHandledIt && pendingChunks.length > 0 && hadSpeech) {
+    if (flushPendingAudio && !webSpeechHandledIt && pendingChunks.length > 0) {
       dispatchedToWorker = dispatchAudioToWhisperWorker(pendingChunks, sr, autoAddTask);
     }
 
@@ -1323,7 +1461,7 @@ function App() {
       micProcessorRef.current = processor;
       micGainRef.current = silentGain;
 
-      const maxUtteranceSamples = audioCtx.sampleRate * 8;
+      const maxBufferSamples = audioCtx.sampleRate * 22;
 
       processor.onaudioprocess = (e: AudioProcessingEvent) => {
         if (!shouldListenRef.current || captureSessionIdRef.current !== mySessionId) return;
@@ -1343,80 +1481,49 @@ function App() {
           lastMeterUpdateRef.current = now;
           const level = Math.min(
             100,
-            Math.round(Math.pow(Math.max(0, rms - 0.0015) / 0.1, 0.55) * 100)
+            Math.round(Math.pow(Math.max(0, rms - 0.0012) / 0.09, 0.55) * 100)
           );
           setMicLevel(level);
         }
 
-        // Adaptive voice activity threshold handles both quiet and auto-gained Windows mics
-        const speechThreshold = Math.max(0.011, noiseFloorRef.current * 2.2);
-        const isSpeechFrame = rms > speechThreshold;
+        // Continuously capture EVERY audio frame into rolling buffer so no words are ever dropped by VAD!
+        pcmChunksRef.current.push(frame);
+        utteranceSamplesRef.current += frame.length;
+        while (utteranceSamplesRef.current > maxBufferSamples && pcmChunksRef.current.length > 1) {
+          const dropped = pcmChunksRef.current.shift()!;
+          utteranceSamplesRef.current -= dropped.length;
+        }
 
-        if (isSpeechFrame) {
+        // Gentle speech/pause detector for live auto-flush between sentences
+        const isVoiceActive = rms > 0.012;
+        if (isVoiceActive) {
           if (!hasActiveUtteranceRef.current) {
             hasActiveUtteranceRef.current = true;
             speechFrameCountRef.current = 0;
-            utteranceSamplesRef.current = 0;
-            for (const pre of preRollChunksRef.current) {
-              pcmChunksRef.current.push(pre);
-              utteranceSamplesRef.current += pre.length;
-            }
-            preRollChunksRef.current = [];
           }
           speechFrameCountRef.current += 1;
           lastVoiceTimeRef.current = now;
-          pcmChunksRef.current.push(frame);
-          utteranceSamplesRef.current += frame.length;
 
           if (
             !webSpeechGotResultRef.current &&
             speechFrameCountRef.current === 1 &&
             pendingWorkerJobsRef.current === 0
           ) {
-            setVoiceStatusText('🎙️ Hearing your voice...');
+            setVoiceStatusText('🎙️ Hearing your voice... (Click ✓ Add Task when done)');
           }
-
-          // Auto-flush after 8 seconds of continuous audio so long tasks never stall or build up
-          if (utteranceSamplesRef.current >= maxUtteranceSamples) {
+        } else if (hasActiveUtteranceRef.current) {
+          const silenceMs = now - lastVoiceTimeRef.current;
+          if (silenceMs > 1100 && speechFrameCountRef.current >= 2) {
             const chunksToProcess = [...pcmChunksRef.current];
             pcmChunksRef.current = [];
             hasActiveUtteranceRef.current = false;
             speechFrameCountRef.current = 0;
             utteranceSamplesRef.current = 0;
+
             if (!webSpeechGotResultRef.current) {
               dispatchAudioToWhisperWorker(chunksToProcess, audioCtx.sampleRate, false);
             }
             webSpeechGotResultRef.current = false;
-          }
-        } else {
-          // Gently track ambient noise floor during silence
-          noiseFloorRef.current = Math.min(
-            0.035,
-            Math.max(0.003, noiseFloorRef.current * 0.92 + rms * 0.08)
-          );
-
-          if (hasActiveUtteranceRef.current) {
-            pcmChunksRef.current.push(frame);
-            utteranceSamplesRef.current += frame.length;
-            const silenceMs = now - lastVoiceTimeRef.current;
-            if (silenceMs > 750) {
-              const chunksToProcess = [...pcmChunksRef.current];
-              const speechFrames = speechFrameCountRef.current;
-              pcmChunksRef.current = [];
-              hasActiveUtteranceRef.current = false;
-              speechFrameCountRef.current = 0;
-              utteranceSamplesRef.current = 0;
-
-              if (!webSpeechGotResultRef.current && speechFrames >= 1) {
-                dispatchAudioToWhisperWorker(chunksToProcess, audioCtx.sampleRate, false);
-              }
-              webSpeechGotResultRef.current = false;
-            }
-          } else {
-            preRollChunksRef.current.push(frame);
-            if (preRollChunksRef.current.length > 2) {
-              preRollChunksRef.current.shift();
-            }
           }
         }
       };
@@ -1548,9 +1655,10 @@ function App() {
     worker?.postMessage({ type: 'preload' });
 
     void startAudioCapture();
-    // Only run OS Web Speech in parallel when user hasn't explicitly picked a custom non-default mic,
-    // or run it cleanly alongside so whichever detects speech first wins cleanly
-    startRecognitionInstance();
+    // Skip OS Web Speech when user explicitly picked a custom input mic (Web Speech ignores selectedMicId)
+    if (!selectedMicId) {
+      startRecognitionInstance();
+    }
   };
 
   // Timer State (with explicit Minutes & Seconds support!)
@@ -1965,17 +2073,188 @@ function App() {
     triggerThemeGenerationWithLoading(chosen.interestPrompt, undefined, themeId);
   };
 
-  // Onboarding Handler: Supports Both Zero-Friction Guest Mode (No Email) & Optional Email + 1 Free Bonus Paid Theme
-  const completeOnboarding = (asGuest: boolean) => {
+  // Apply a synced snapshot (from Supabase Cloud OR Instant Transfer Link/Code)
+  const applySyncedSnapshot = (snap: CloudSyncSnapshot, bannerLabel = '☁️ Progress synced across devices!') => {
+    if (Array.isArray(snap.tasks)) {
+      setTasks(snap.tasks);
+      localStorage.setItem('pomodoro-tasks', JSON.stringify(snap.tasks));
+    }
+    if (typeof snap.powerLevel === 'number') {
+      setPowerLevel(snap.powerLevel);
+      localStorage.setItem('pomodoro-power-level', String(snap.powerLevel));
+    }
+    if (Array.isArray(snap.focusHistory)) {
+      setFocusHistory(snap.focusHistory);
+      localStorage.setItem('pomodoro-focus-history', JSON.stringify(snap.focusHistory));
+    }
+    if (Array.isArray(snap.unlockedAchievementIds)) {
+      setUnlockedAchievementIds(snap.unlockedAchievementIds);
+      localStorage.setItem('pomodoro-achievements', JSON.stringify(snap.unlockedAchievementIds));
+    }
+    if (snap.claimedBonusThemeId) {
+      setClaimedBonusThemeId(snap.claimedBonusThemeId);
+      localStorage.setItem('pomodoro-bonus-theme-id', snap.claimedBonusThemeId);
+    }
+    if (snap.activeThemeId && PRESET_THEMES[snap.activeThemeId]) {
+      setActiveTheme(PRESET_THEMES[snap.activeThemeId]);
+      setAiPersonality(PRESET_THEMES[snap.activeThemeId].personas[0]?.id || 'Mentor');
+    }
+    if (typeof snap.workDuration === 'number' && snap.workDuration >= 1) {
+      setWorkDuration(snap.workDuration);
+    }
+    if (typeof snap.breakDuration === 'number' && snap.breakDuration >= 1) {
+      setBreakDuration(snap.breakDuration);
+    }
+    if (snap.username) {
+      setAssistantName(snap.username.toUpperCase());
+    }
+    setWelcomeThemeBanner(bannerLabel);
+    setTimeout(() => setWelcomeThemeBanner(null), 4500);
+  };
+
+  const buildCurrentSyncSnapshot = (): CloudSyncSnapshot => ({
+    username: userProfile?.nickname || assistantName,
+    tasks,
+    powerLevel,
+    focusHistory,
+    unlockedAchievementIds,
+    claimedBonusThemeId,
+    activeThemeId: activeTheme.id,
+    workDuration,
+    breakDuration,
+    updatedAt: new Date().toISOString(),
+  });
+
+  // Auto-import Instant Cross-Device Sync Link (?sync=FA1-...) on page load
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const syncParam = params.get('sync');
+    if (syncParam) {
+      const decoded = decodePortableSyncCode(syncParam);
+      if (decoded) {
+        applySyncedSnapshot(decoded, `☁️ Synced ${decoded.tasks.length} tasks & streak from your other device!`);
+        if (!userProfile && decoded.username) {
+          const importedProfile: UserProfile = {
+            nickname: decoded.username,
+            gmail: '',
+            visitorId,
+            isGuest: true,
+            claimedBonusThemeId: decoded.claimedBonusThemeId,
+            interestPrompt: PRESET_THEMES[decoded.activeThemeId]?.interestPrompt || 'Dragon Ball',
+            joinedAt: new Date().toISOString(),
+            lastActive: new Date().toISOString(),
+          };
+          setUserProfile(importedProfile);
+          localStorage.setItem('pomodoro-user-profile', JSON.stringify(importedProfile));
+          setShowOnboardingModal(false);
+        }
+      }
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
+
+  // Real-Time Accurate Active Users Heartbeat (Username-Only — NEVER shows stale offline emails!)
+  useEffect(() => {
+    const myUsername = userProfile?.nickname || assistantName || 'FocusWarrior';
+
+    const updatePresence = async () => {
+      if (isCloudSyncConfigured()) {
+        await sendPresenceHeartbeat({
+          visitorId,
+          username: myUsername,
+          activeTheme: activeTheme.badge || activeTheme.name,
+          isFocusing: isRunning && mode === 'Work',
+        });
+        const live = await fetchRealTimeOnlineUsers();
+        if (live && live.length > 0) {
+          setLiveOnlineUsers(live);
+          return;
+        }
+      }
+
+      // Accurate local fallback: ONLY this live active session is online (never stale localStorage accounts!)
+      setLiveOnlineUsers([
+        {
+          visitorId,
+          username: myUsername,
+          activeTheme: activeTheme.badge || activeTheme.name,
+          isFocusing: isRunning && mode === 'Work',
+          lastSeenAt: new Date().toISOString(),
+        },
+      ]);
+    };
+
+    void updatePresence();
+    const timer = window.setInterval(updatePresence, 35_000);
+    const onUnload = () => {
+      void removePresenceHeartbeat(visitorId);
+    };
+    window.addEventListener('beforeunload', onUnload);
+
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('beforeunload', onUnload);
+    };
+  }, [visitorId, userProfile?.nickname, assistantName, activeTheme.id, isRunning, mode, supabaseUrlInput, supabaseAnonInput]);
+
+  // Auto Cross-Device Cloud Push (debounced 1.2s whenever tasks, streaks, achievements, or power change)
+  const cloudSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!accountSyncKey || !isCloudSyncConfigured()) return;
+    if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
+
+    setCloudSyncStatus('syncing');
+    cloudSyncTimerRef.current = setTimeout(async () => {
+      const ok = await pushCloudProfileSnapshot(accountSyncKey, buildCurrentSyncSnapshot());
+      setCloudSyncStatus(ok ? 'synced' : 'error');
+    }, 1200);
+
+    return () => {
+      if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
+    };
+  }, [
+    accountSyncKey,
+    tasks,
+    powerLevel,
+    focusHistory,
+    unlockedAchievementIds,
+    claimedBonusThemeId,
+    activeTheme.id,
+    workDuration,
+    breakDuration,
+    supabaseUrlInput,
+    supabaseAnonInput,
+  ]);
+
+  // Pull existing cloud snapshot on startup if user has a Username + PIN Sync Key
+  useEffect(() => {
+    if (!accountSyncKey || !isCloudSyncConfigured()) return;
+    let cancelled = false;
+    pullCloudProfileSnapshot(accountSyncKey).then(cloud => {
+      if (cancelled || !cloud) return;
+      // Restore cloud state if cloud has tasks/progress or newer timestamp
+      if (cloud.tasks.length > 0 || cloud.powerLevel > powerLevel || cloud.focusHistory.length > focusHistory.length) {
+        applySyncedSnapshot(cloud, `☁️ Synced your progress (${cloud.username}) from the cloud!`);
+      }
+      setCloudSyncStatus('synced');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [accountSyncKey, supabaseUrlInput, supabaseAnonInput]);
+
+  // Onboarding Handler: Username-Only (NO Email Required!) + Optional 4-Digit Sync PIN + 1 Free Bonus Paid World
+  const completeOnboarding = async (asGuest: boolean) => {
     const cleanNickname = nicknameInput.trim() || (asGuest ? 'FocusWarrior' : '');
+    const cleanPin = asGuest ? '' : syncPinInput.trim();
     const cleanGmail = asGuest ? '' : gmailInput.trim().toLowerCase();
 
     if (!cleanNickname) {
-      setOnboardingError('Please enter a nickname (or click Quick Start as Guest).');
+      setOnboardingError('Please choose a Username / Nickname (or click Quick Start).');
       return;
     }
-    if (!asGuest && cleanGmail && !cleanGmail.includes('@')) {
-      setOnboardingError('Please enter a valid email address, or leave it blank for Guest Mode.');
+    if (cleanPin && cleanPin.length < 4) {
+      setOnboardingError('Your optional Sync PIN must be at least 4 digits/characters (or leave blank).');
       return;
     }
 
@@ -1984,7 +2263,7 @@ function App() {
       claimedBonusThemeId ||
       (onboardingBonusChoice && onboardingBonusChoice !== 'dragonball'
         ? onboardingBonusChoice
-        : 'sololeveling');
+        : 'bluelock');
 
     if (!claimedBonusThemeId && effectiveBonusId) {
       setClaimedBonusThemeId(effectiveBonusId);
@@ -1997,14 +2276,21 @@ function App() {
         ? themePromptInput.trim()
         : bonusThemeObj.interestPrompt;
 
+    let derivedKey = '';
+    if (cleanPin) {
+      derivedKey = await deriveSyncAccountKey(cleanNickname, cleanPin);
+      setAccountSyncKey(derivedKey);
+      localStorage.setItem('pomodoro-sync-account-key', derivedKey);
+    }
+
     const now = new Date().toISOString();
-    const profileKey = cleanGmail || visitorId;
-    const isNewUser = !userRegistry.some(u => (u.gmail || u.visitorId) === profileKey);
     const newProfile: UserProfile = {
       nickname: cleanNickname,
       gmail: cleanGmail,
       visitorId,
-      isGuest: !cleanGmail,
+      isGuest: !cleanPin && !cleanGmail,
+      syncPin: cleanPin || undefined,
+      accountKey: derivedKey || undefined,
       claimedBonusThemeId: effectiveBonusId,
       interestPrompt: launchPrompt,
       joinedAt: userProfile?.joinedAt || now,
@@ -2015,60 +2301,43 @@ function App() {
     localStorage.setItem('pomodoro-user-profile', JSON.stringify(newProfile));
     setAssistantName(cleanNickname.toUpperCase());
 
-    const existingIdx = userRegistry.findIndex(u => (u.gmail || u.visitorId) === profileKey);
-    let updatedRegistry: UserProfile[];
-    if (existingIdx >= 0) {
-      updatedRegistry = [...userRegistry];
-      updatedRegistry[existingIdx] = newProfile;
-    } else {
-      updatedRegistry = [newProfile, ...userRegistry];
-    }
-    setUserRegistry(updatedRegistry);
-    localStorage.setItem('pomodoro-user-registry', JSON.stringify(updatedRegistry));
+    // Keep userRegistry strictly deduplicated by visitorId (no duplicate historical emails)
+    setUserRegistry(prev => {
+      const filtered = prev.filter(u => u.visitorId !== visitorId);
+      const next = [newProfile, ...filtered].slice(0, 20);
+      localStorage.setItem('pomodoro-user-registry', JSON.stringify(next));
+      return next;
+    });
 
     trackAnonymousEvent(
       'onboarding_completed',
       {
-        is_guest: !cleanGmail,
+        username: cleanNickname,
+        has_sync_pin: Boolean(cleanPin),
         bonus_world: effectiveBonusId,
         theme: launchPrompt,
       },
       webhookUrl
     );
 
-    if (isNewUser) {
-      addAdminNotification({
-        type: 'new_user',
-        nickname: cleanNickname,
-        gmail: cleanGmail || `Guest (${visitorId})`,
-        message: `${cleanGmail ? 'Signed in' : 'Joined as Guest'} • Free Bonus World: ${bonusThemeObj.name}`,
-      });
+    setOnboardingError('');
+    setShowOnboardingModal(false);
 
-      if (cleanGmail) {
-        sendEmailToOwner(
-          `🚀 New Focus Arena User: ${cleanNickname} (${cleanGmail})`,
-          {
-            Event: 'New User Sign-In',
-            Nickname: cleanNickname,
-            User_Gmail: cleanGmail,
-            Visitor_ID: visitorId,
-            Bonus_World: bonusThemeObj.name,
-            Selected_Theme: launchPrompt,
-            Timestamp: new Date().toLocaleString(),
-          },
-          webhookUrl
-        );
+    // If user entered a Username + Sync PIN and Cloud Sync is active, pull existing progress from their other device!
+    if (derivedKey && isCloudSyncConfigured()) {
+      const existingCloud = await pullCloudProfileSnapshot(derivedKey);
+      if (existingCloud) {
+        applySyncedSnapshot(existingCloud, `☁️ Welcome back, ${cleanNickname}! Your tasks, streak & achievements are synced.`);
+        return;
       }
     }
 
-    setOnboardingError('');
-    setShowOnboardingModal(false);
     triggerThemeGenerationWithLoading(launchPrompt, cleanGmail, effectiveBonusId);
   };
 
   const handleOnboardingSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    completeOnboarding(false);
+    void completeOnboarding(false);
   };
 
   // Submit Instant 5-Star In-App Feedback
@@ -2233,7 +2502,7 @@ function App() {
   const secs = (timeLeft % 60).toString().padStart(2, '0');
   const completedCount = tasks.filter(t => t.completed).length;
   const progressTo9000 = Math.min(100, Math.round((powerLevel / APP_CONFIG.OVER_9000_THRESHOLD) * 100));
-  const activeUsersCount = Math.max(1, userRegistry.length);
+  const activeUsersCount = Math.max(1, liveOnlineUsers.length);
 
   return (
     <div
@@ -2471,19 +2740,53 @@ function App() {
           💬 Feedback
         </button>
 
-        {/* 1-Click Play/Pause Music Cell + Playlist Dock Chevron */}
+        <button
+          className="nav-pill"
+          onClick={toggleTasksPrivacy}
+          style={{
+            borderColor: isTasksPrivate ? '#f59e0b' : 'rgba(255,255,255,0.16)',
+            background: isTasksPrivate ? 'rgba(245, 158, 11, 0.22)' : 'rgba(255,255,255,0.06)',
+            color: isTasksPrivate ? '#fde047' : 'white',
+          }}
+          title={isTasksPrivate ? 'Tasks are hidden/blurred (Click to reveal)' : 'Hide & blur your written tasks for privacy'}
+        >
+          {isTasksPrivate ? '🙈 Tasks Hidden' : '👁️ Privacy'}
+        </button>
+
+        {/* Real External Spotify App Sync Pill + Music Hub Chevron */}
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
           <button
             className="nav-pill"
             onClick={handleToggleMusicButton}
             style={{
               borderRadius: '999px 0 0 999px',
-              borderColor: isMusicPlaying ? '#22c55e' : 'rgba(255,255,255,0.16)',
-              background: isMusicPlaying ? 'rgba(34, 197, 94, 0.22)' : 'rgba(255,255,255,0.06)',
+              borderColor:
+                spotifyLiveTrack?.isPlaying || activeSoundscape !== 'off'
+                  ? '#1db954'
+                  : 'rgba(255,255,255,0.16)',
+              background:
+                spotifyLiveTrack?.isPlaying
+                  ? 'rgba(29, 185, 84, 0.22)'
+                  : activeSoundscape !== 'off'
+                  ? 'rgba(56, 189, 248, 0.2)'
+                  : 'rgba(255,255,255,0.06)',
+              maxWidth: '210px',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
             }}
-            title="Click once to Play Spotify Music; click again to Pause"
+            title={
+              spotifyLiveTrack
+                ? `${spotifyLiveTrack.isPlaying ? 'Playing' : 'Paused'} on ${spotifyLiveTrack.deviceName}: ${spotifyLiveTrack.trackName} — ${spotifyLiveTrack.artistName}`
+                : 'Connect your Spotify account or play built-in focus soundscapes'
+            }
           >
-            {isMusicPlaying ? '🔊 Music: ON' : '🎵 Music: OFF'}
+            {spotifyConnected && spotifyLiveTrack
+              ? `${spotifyLiveTrack.isPlaying ? '🟢 🎵' : '⏸️ 🎵'} ${spotifyLiveTrack.trackName.slice(0, 18)}${spotifyLiveTrack.trackName.length > 18 ? '…' : ''}`
+              : spotifyConnected
+              ? '🎧 Spotify Ready'
+              : activeSoundscape !== 'off'
+              ? `🌊 ${activeSoundscape.toUpperCase()}`
+              : '🎵 Spotify Sync'}
           </button>
           <button
             className="nav-pill"
@@ -2494,7 +2797,7 @@ function App() {
               borderLeft: 'none',
               borderColor: showMusicDock ? 'var(--primary)' : 'rgba(255,255,255,0.16)',
             }}
-            title="Open Spotify & Apple Music Playlist Hub"
+            title="Open Spotify Account Sync & Focus Soundscapes"
           >
             🎧 ▾
           </button>
@@ -2567,10 +2870,19 @@ function App() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <div style={{ fontWeight: 800, fontSize: '0.88rem' }}>
-              🎵 Spotify & Apple Music Focus Hub
+              🎵 Spotify Live Sync & Focus Soundscapes
             </div>
-            <div style={{ fontSize: '0.7rem', color: isMusicPlaying ? '#4ade80' : 'var(--text-muted)' }}>
-              {isMusicPlaying ? '● Spotify Player Active (Playing)' : '● Paused — Click Music: ON or Play below'}
+            <div
+              style={{
+                fontSize: '0.7rem',
+                color: spotifyLiveTrack?.isPlaying ? '#4ade80' : 'var(--text-muted)',
+              }}
+            >
+              {spotifyConnected
+                ? spotifyLiveTrack
+                  ? `● Live on ${spotifyLiveTrack.deviceName} (${spotifyLiveTrack.isPlaying ? 'Playing' : 'Paused'})`
+                  : '● Spotify Connected — Play a song in your Spotify app'
+                : '● Connect Spotify to detect external app playback'}
             </div>
           </div>
           <button
@@ -2581,6 +2893,156 @@ function App() {
           >
             Done ▾
           </button>
+        </div>
+
+        {/* Real Spotify Account OAuth External Sync Card */}
+        <div
+          style={{
+            padding: '0.7rem 0.75rem',
+            borderRadius: '12px',
+            background: spotifyConnected
+              ? 'rgba(29, 185, 84, 0.12)'
+              : 'rgba(255, 255, 255, 0.05)',
+            border: spotifyConnected
+              ? '1px solid rgba(29, 185, 84, 0.5)'
+              : '1px solid rgba(255, 255, 255, 0.12)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+          }}
+        >
+          {spotifyConnected ? (
+            <>
+              {spotifyLiveTrack ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  {spotifyLiveTrack.albumArt && (
+                    <img
+                      src={spotifyLiveTrack.albumArt}
+                      alt={spotifyLiveTrack.trackName}
+                      style={{
+                        width: '44px',
+                        height: '44px',
+                        borderRadius: '8px',
+                        objectFit: 'cover',
+                        flexShrink: 0,
+                      }}
+                    />
+                  )}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontWeight: 800,
+                        fontSize: '0.82rem',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {spotifyLiveTrack.trackName}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: '0.72rem',
+                        color: '#cbd5e1',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {spotifyLiveTrack.artistName}
+                    </div>
+                    <div style={{ fontSize: '0.66rem', color: '#4ade80', marginTop: '2px' }}>
+                      {spotifyLiveTrack.isPlaying ? '▶ Listening externally on ' : '⏸ Paused on '}
+                      {spotifyLiveTrack.deviceName}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ fontSize: '0.74rem', color: '#cbd5e1' }}>
+                  🎧 Spotify account linked! Start playing any track in your Spotify Desktop or Mobile app to see it live here.
+                </div>
+              )}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                <div style={{ display: 'flex', gap: '5px' }}>
+                  <button
+                    type="button"
+                    className="task-action-btn"
+                    onClick={() => handleExternalSpotifyControl('previous')}
+                    title="Previous track on Spotify app"
+                  >
+                    ⏮️
+                  </button>
+                  <button
+                    type="button"
+                    className="task-action-btn"
+                    onClick={() =>
+                      handleExternalSpotifyControl(spotifyLiveTrack?.isPlaying ? 'pause' : 'play')
+                    }
+                    title="Play / Pause external Spotify app"
+                  >
+                    {spotifyLiveTrack?.isPlaying ? '⏸️ Pause' : '▶️ Play'}
+                  </button>
+                  <button
+                    type="button"
+                    className="task-action-btn"
+                    onClick={() => handleExternalSpotifyControl('next')}
+                    title="Next track on Spotify app"
+                  >
+                    ⏭️
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="task-action-btn"
+                  style={{ borderColor: 'rgba(239,68,68,0.5)', color: '#fca5a5' }}
+                  onClick={handleDisconnectSpotify}
+                >
+                  Disconnect
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#e2e8f0' }}>
+                  🎧 Sync External Spotify App
+                </span>
+                <button
+                  type="button"
+                  style={{
+                    padding: '0.35rem 0.75rem',
+                    fontSize: '0.74rem',
+                    background: '#1db954',
+                    boxShadow: '0 0 12px rgba(29, 185, 84, 0.45)',
+                    animation: 'none',
+                  }}
+                  onClick={handleConnectSpotify}
+                >
+                  Connect Spotify
+                </button>
+              </div>
+              {(showSpotifySetupBox || isOwner) && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', marginTop: '2px' }}>
+                  <span style={{ fontSize: '0.68rem', color: '#cbd5e1', lineHeight: 1.35 }}>
+                    Paste your free Spotify App <strong>Client ID</strong> from{' '}
+                    <code>developer.spotify.com/dashboard</code> (set Redirect URI to{' '}
+                    <code>{getSpotifyRedirectUri()}</code>):
+                  </span>
+                  <input
+                    type="text"
+                    className="input-field"
+                    placeholder="Spotify Client ID (32-char hex)..."
+                    value={spotifyClientId}
+                    onChange={e => {
+                      setSpotifyClientId(e.target.value);
+                      localStorage.setItem('pomodoro-spotify-client-id', e.target.value);
+                    }}
+                    style={{ padding: '0.4rem 0.65rem', fontSize: '0.74rem' }}
+                  />
+                </div>
+              )}
+            </>
+          )}
         </div>
 
         {/* Built-In Native Focus Soundscapes (Works Offline & Without Spotify Login) */}
@@ -3206,9 +3668,25 @@ function App() {
                     </span>
                   </div>
                 </div>
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 600 }}>
-                  {completedCount}/{tasks.length} done
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <button
+                    type="button"
+                    className="task-action-btn"
+                    onClick={toggleTasksPrivacy}
+                    style={{
+                      borderColor: isTasksPrivate ? '#f59e0b' : 'rgba(255,255,255,0.2)',
+                      background: isTasksPrivate ? 'rgba(245, 158, 11, 0.22)' : 'rgba(255,255,255,0.06)',
+                      color: isTasksPrivate ? '#fde047' : '#e2e8f0',
+                      fontWeight: 700,
+                    }}
+                    title={isTasksPrivate ? 'Show your written tasks' : 'Blur/hide your written tasks for privacy'}
+                  >
+                    {isTasksPrivate ? '🙈 Private' : '👁️ Hide'}
+                  </button>
+                  <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 600 }}>
+                    {completedCount}/{tasks.length} done
+                  </span>
+                </div>
               </div>
 
               {/* 9,000 Milestone Progress Bar */}
@@ -3252,21 +3730,67 @@ function App() {
               </div>
             </div>
 
-            {/* Task List with Translucent Hover Pop-Up & One-Click Copy */}
+            {/* Privacy Active Banner */}
+            {isTasksPrivate && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '8px',
+                  padding: '0.45rem 0.75rem',
+                  borderRadius: '10px',
+                  background: 'rgba(245, 158, 11, 0.14)',
+                  border: '1px solid rgba(245, 158, 11, 0.45)',
+                  color: '#fde68a',
+                  fontSize: '0.74rem',
+                  fontWeight: 600,
+                }}
+              >
+                <span>🙈 Task Privacy Screen Active — Tasks are blurred</span>
+                <button
+                  type="button"
+                  className="task-action-btn"
+                  style={{ borderColor: '#f59e0b', color: '#fde047' }}
+                  onClick={toggleTasksPrivacy}
+                >
+                  Reveal
+                </button>
+              </div>
+            )}
+
+            {/* Non-Jitter Full-Text Preview Bar (Rendered OUTSIDE scrollable list so hovering never causes layout jitter!) */}
+            {!isTasksPrivate &&
+              hoveredTaskId &&
+              (() => {
+                const hTask = tasks.find(t => t.id === hoveredTaskId);
+                if (!hTask || hTask.text.length <= 28) return null;
+                return (
+                  <div
+                    style={{
+                      padding: '0.5rem 0.75rem',
+                      borderRadius: '10px',
+                      background: 'rgba(15, 23, 42, 0.85)',
+                      border: '1px solid var(--primary)',
+                      fontSize: '0.78rem',
+                      color: '#f8fafc',
+                      lineHeight: 1.4,
+                      wordBreak: 'break-word',
+                    }}
+                  >
+                    <span style={{ color: 'var(--accent)', fontWeight: 700, marginRight: '6px' }}>
+                      Full Task:
+                    </span>
+                    {hTask.text}
+                  </div>
+                );
+              })()}
+
+            {/* Jitter-Free Task List with Custom Dark Glass Scrollbar, Dedicated Drag Handle & Privacy Blur */}
             <ul
               onDragOver={handleDragOverContainer}
-              style={{
-                listStyle: 'none',
-                padding: '38px 0 0 0',
-                margin: '-38px 0 0 0',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '8px',
-                overflowY: 'auto',
-                overflowX: 'visible',
-                flex: 1,
-                minHeight: '140px',
-              }}
+              onMouseLeave={() => setHoveredTaskId(null)}
+              className={`task-list-scroll ${isTasksPrivate ? 'tasks-privacy-active' : ''}`}
             >
               {tasks.length === 0 && (
                 <li
@@ -3283,48 +3807,24 @@ function App() {
                 </li>
               )}
               {tasks.map((task, index) => {
-                const isHovered = hoveredTaskId === task.id;
                 const isCopied = copiedTaskId === task.id;
-                const shouldShowHoverPopup = isHovered && task.text.length > 22;
 
                 return (
                   <li
                     key={task.id}
                     className="task-item"
-                    style={{ opacity: task.completed ? 0.65 : 1, cursor: 'grab' }}
-                    draggable
+                    style={{ opacity: task.completed ? 0.65 : 1 }}
+                    draggable={!isTasksPrivate}
                     onDragStart={() => handleDragStart(index)}
                     onDragOver={handleDragOver}
                     onDrop={() => handleDrop(index)}
-                    onMouseEnter={() => setHoveredTaskId(task.id)}
-                    onMouseLeave={() => setHoveredTaskId(prev => (prev === task.id ? null : prev))}
+                    onMouseEnter={() => {
+                      if (!isTasksPrivate) setHoveredTaskId(task.id);
+                    }}
                   >
-                    {shouldShowHoverPopup && (
-                      <div className="task-hover-popup" onClick={e => e.stopPropagation()}>
-                        <div style={{ marginBottom: '6px', fontWeight: 500 }}>{task.text}</div>
-                        <div
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            borderTop: '1px solid rgba(255,255,255,0.12)',
-                            paddingTop: '6px',
-                            fontSize: '0.72rem',
-                            color: 'var(--text-muted)',
-                          }}
-                        >
-                          <span>Full Task View</span>
-                          <button
-                            type="button"
-                            className="task-action-btn"
-                            onClick={e => handleCopyTask(e, task)}
-                          >
-                            {isCopied ? '✓ Copied!' : '📋 Copy Text'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
+                    <span className="task-drag-handle" title="Drag to reorder task">
+                      ⋮⋮
+                    </span>
                     <input
                       type="checkbox"
                       className="task-checkbox"
@@ -3333,6 +3833,7 @@ function App() {
                     />
                     <input
                       type="text"
+                      className="task-privacy-text"
                       value={task.text}
                       onChange={e => updateTaskText(task.id, e.target.value)}
                       style={{
@@ -3348,12 +3849,13 @@ function App() {
                         fontFamily: 'inherit',
                         padding: 0,
                       }}
-                      disabled={task.completed}
+                      disabled={task.completed || isTasksPrivate}
                     />
                     <button
                       type="button"
                       className="task-action-btn"
                       onClick={e => handleCopyTask(e, task)}
+                      disabled={isTasksPrivate}
                       title="Copy task text to clipboard"
                     >
                       {isCopied ? '✓' : '📋'}
@@ -3368,6 +3870,7 @@ function App() {
                       +1K
                     </span>
                     <button
+                      type="button"
                       className="outline"
                       style={{
                         padding: '4px 8px',
@@ -3648,8 +4151,8 @@ function App() {
             </div>
 
             <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
-              Start instantly as a <strong>Guest</strong> or add an optional email. Every new user
-              gets <strong>Dragon Ball Super</strong> + <strong>1 Free Bonus Paid World</strong>{' '}
+              <strong>No email required!</strong> Just pick a Username to start immediately. Every new
+              user gets <strong>Dragon Ball Super</strong> + <strong>1 Free Bonus Paid World</strong>{' '}
               unlocked forever!
             </p>
 
@@ -3670,12 +4173,12 @@ function App() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#e2e8f0' }}>
-                1. Your Persona Nickname
+                1. Choose Your Username
               </label>
               <input
                 type="text"
                 className="input-field"
-                placeholder="e.g., SaiyanCoder, ShadowMonarch, StudyAce..."
+                placeholder="e.g., Isagi11, SaiyanCoder, ShadowMonarch..."
                 value={nicknameInput}
                 onChange={e => setNicknameInput(e.target.value)}
               />
@@ -3683,17 +4186,19 @@ function App() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#e2e8f0' }}>
-                2. Email{' '}
+                2. 4-Digit Sync PIN{' '}
                 <span style={{ fontWeight: 500, color: '#94a3b8' }}>
-                  (Optional — leave blank to continue privately as Guest)
+                  (Optional — use the same Username + PIN on phone & laptop to sync tasks & streaks!)
                 </span>
               </label>
               <input
-                type="email"
+                type="password"
+                inputMode="numeric"
+                maxLength={12}
                 className="input-field"
-                placeholder="Optional: yourname@gmail.com (for Pro receipts & sync)"
-                value={gmailInput}
-                onChange={e => setGmailInput(e.target.value)}
+                placeholder="Optional: e.g., 4829 (no email needed!)"
+                value={syncPinInput}
+                onChange={e => setSyncPinInput(e.target.value)}
               />
             </div>
 
@@ -4058,14 +4563,19 @@ function App() {
         </div>
       )}
 
-      {/* MODAL 4: Active Warriors Leaderboard (Public) vs Owner-Only Admin Dashboard */}
+      {/* MODAL 4: Real-Time Active Focus Warriors (Username-Only Live Presence — Zero Emails!) */}
       {showUsersModal && (
         <div className="modal-backdrop" onClick={() => setShowUsersModal(false)}>
           <div className="modal-card" onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2>
-                {isOwner ? '👑 Owner Admin Dashboard' : '🟢 Active Focus Warriors'}
-              </h2>
+              <div>
+                <h2>🟢 Live Online Warriors ({liveOnlineUsers.length})</h2>
+                <div style={{ fontSize: '0.73rem', color: 'var(--accent)', marginTop: '2px' }}>
+                  {isCloudSyncConfigured()
+                    ? '☁️ Real-Time Global Presence Active (Users online in last 90s)'
+                    : '● Showing current live session (Connect Supabase below for global live count)'}
+                </div>
+              </div>
               <button
                 className="outline"
                 style={{ padding: '0.3rem 0.65rem', fontSize: '0.8rem' }}
@@ -4075,22 +4585,105 @@ function App() {
               </button>
             </div>
 
-            {isOwner ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+              Privacy-first username tracking — only people actively online right now are listed.
+              No emails are required or displayed.
+            </p>
+
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+                maxHeight: '240px',
+                overflowY: 'auto',
+              }}
+            >
+              {liveOnlineUsers.map(u => (
                 <div
+                  key={u.visitorId}
                   style={{
-                    padding: '0.75rem',
-                    borderRadius: '10px',
-                    background: 'rgba(250, 204, 21, 0.1)',
-                    border: '1px solid rgba(250, 204, 21, 0.35)',
-                    fontSize: '0.78rem',
-                    color: '#fef08a',
+                    padding: '0.75rem 1rem',
+                    borderRadius: '12px',
+                    background:
+                      u.visitorId === visitorId
+                        ? 'rgba(56, 189, 248, 0.12)'
+                        : 'rgba(255,255,255,0.05)',
+                    border:
+                      u.visitorId === visitorId
+                        ? '1px solid rgba(56, 189, 248, 0.4)'
+                        : '1px solid rgba(255,255,255,0.1)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '8px',
                   }}
                 >
-                  👑 Signed in as Owner (<strong>{APP_CONFIG.OWNER_EMAIL}</strong>). Only you can view
-                  user Gmail addresses and export CSVs.
+                  <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>
+                    👤 {u.username}{' '}
+                    {u.visitorId === visitorId && (
+                      <span style={{ fontSize: '0.7rem', color: '#38bdf8' }}>(You)</span>
+                    )}
+                    <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                      World: {u.activeTheme}
+                    </div>
+                  </div>
+                  <span
+                    style={{
+                      fontSize: '0.72rem',
+                      color: u.isFocusing ? '#fde047' : '#4ade80',
+                      fontWeight: 700,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {u.isFocusing ? '⚡ Focusing Now' : '● Online'}
+                  </span>
                 </div>
+              ))}
+            </div>
 
+            {isOwner && (
+              <div
+                style={{
+                  padding: '0.75rem',
+                  borderRadius: '12px',
+                  background: 'rgba(250, 204, 21, 0.08)',
+                  border: '1px solid rgba(250, 204, 21, 0.3)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                }}
+              >
+                <div style={{ fontSize: '0.76rem', color: '#fef08a', fontWeight: 700 }}>
+                  👑 Owner Cloud Presence & Cross-Device Sync Setup (Supabase Free Tier):
+                </div>
+                <div style={{ fontSize: '0.71rem', color: '#cbd5e1', lineHeight: 1.4 }}>
+                  Run <code>supabase_schema.sql</code> in Supabase SQL Editor and paste your Project
+                  URL + Anon Key below (or in <code>src/config/appConfig.ts</code>) to enable global
+                  live user tracking & cross-device sync for all users:
+                </div>
+                <input
+                  type="url"
+                  className="input-field"
+                  placeholder="Supabase URL (https://xxxx.supabase.co)"
+                  value={supabaseUrlInput}
+                  onChange={e => {
+                    setSupabaseUrlInput(e.target.value);
+                    localStorage.setItem('pomodoro-supabase-url', e.target.value);
+                  }}
+                  style={{ padding: '0.45rem 0.7rem', fontSize: '0.76rem' }}
+                />
+                <input
+                  type="password"
+                  className="input-field"
+                  placeholder="Supabase Anon Public Key (eyJ...)"
+                  value={supabaseAnonInput}
+                  onChange={e => {
+                    setSupabaseAnonInput(e.target.value);
+                    localStorage.setItem('pomodoro-supabase-anon-key', e.target.value);
+                  }}
+                  style={{ padding: '0.45rem 0.7rem', fontSize: '0.76rem' }}
+                />
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <input
                     type="url"
@@ -4101,95 +4694,16 @@ function App() {
                       setWebhookUrl(e.target.value);
                       localStorage.setItem('pomodoro-webhook-url', e.target.value);
                     }}
-                    style={{ padding: '0.55rem 0.75rem', fontSize: '0.78rem', flex: 1 }}
+                    style={{ padding: '0.45rem 0.7rem', fontSize: '0.75rem', flex: 1 }}
                   />
                   <button
                     type="button"
                     className="outline"
-                    style={{ padding: '0.5rem 0.8rem', fontSize: '0.76rem' }}
+                    style={{ padding: '0.45rem 0.75rem', fontSize: '0.74rem' }}
                     onClick={handleExportUsersCsv}
                   >
-                    📥 Export CSV
+                    📥 CSV
                   </button>
-                </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '8px',
-                    maxHeight: '240px',
-                    overflowY: 'auto',
-                  }}
-                >
-                  {userRegistry.map((u, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        padding: '0.75rem 1rem',
-                        borderRadius: '12px',
-                        background: 'rgba(255,255,255,0.05)',
-                        border: '1px solid rgba(255,255,255,0.1)',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>
-                          👤 {u.nickname}{' '}
-                          <span style={{ fontSize: '0.75rem', color: 'var(--accent)' }}>
-                            ({u.interestPrompt})
-                          </span>
-                        </div>
-                        <div style={{ fontSize: '0.75rem', color: '#cbd5e1' }}>✉️ {u.gmail}</div>
-                      </div>
-                      <span style={{ fontSize: '0.72rem', color: '#4ade80', fontWeight: 700 }}>
-                        ● Active
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                  Live community of warriors currently focusing. (User emails are strictly private and
-                  visible only to the app owner.)
-                </p>
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '8px',
-                    maxHeight: '260px',
-                    overflowY: 'auto',
-                  }}
-                >
-                  {userRegistry.map((u, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        padding: '0.75rem 1rem',
-                        borderRadius: '12px',
-                        background: 'rgba(255,255,255,0.05)',
-                        border: '1px solid rgba(255,255,255,0.1)',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>
-                        👤 {u.nickname}{' '}
-                        <span style={{ fontSize: '0.75rem', color: 'var(--accent)', fontWeight: 600 }}>
-                          • {u.interestPrompt}
-                        </span>
-                      </div>
-                      <span style={{ fontSize: '0.72rem', color: '#4ade80', fontWeight: 700 }}>
-                        ● Focusing
-                      </span>
-                    </div>
-                  ))}
                 </div>
               </div>
             )}
@@ -4991,16 +5505,27 @@ function App() {
             </div>
 
             <form
-              onSubmit={e => {
+              onSubmit={async e => {
                 e.preventDefault();
                 const cleanNick = nicknameInput.trim() || userProfile?.nickname || 'FocusWarrior';
+                const cleanPin = syncPinInput.trim();
                 const cleanEmail = gmailInput.trim().toLowerCase();
                 if (cleanEmail && !cleanEmail.includes('@')) return;
+
+                let nextKey = accountSyncKey;
+                if (cleanPin && cleanPin.length >= 4) {
+                  nextKey = await deriveSyncAccountKey(cleanNick, cleanPin);
+                  setAccountSyncKey(nextKey);
+                  localStorage.setItem('pomodoro-sync-account-key', nextKey);
+                }
+
                 const updated: UserProfile = {
                   nickname: cleanNick,
                   gmail: cleanEmail,
                   visitorId,
-                  isGuest: !cleanEmail,
+                  isGuest: !cleanPin && !cleanEmail,
+                  syncPin: cleanPin || userProfile?.syncPin,
+                  accountKey: nextKey || undefined,
                   claimedBonusThemeId,
                   interestPrompt: userProfile?.interestPrompt || activeTheme.interestPrompt,
                   joinedAt: userProfile?.joinedAt || new Date().toISOString(),
@@ -5009,31 +5534,151 @@ function App() {
                 setUserProfile(updated);
                 localStorage.setItem('pomodoro-user-profile', JSON.stringify(updated));
                 setAssistantName(cleanNick.toUpperCase());
+
+                if (nextKey && isCloudSyncConfigured()) {
+                  const cloud = await pullCloudProfileSnapshot(nextKey);
+                  if (cloud && (cloud.tasks.length > 0 || cloud.powerLevel > powerLevel)) {
+                    applySyncedSnapshot(cloud, `☁️ Synced ${cleanNick}'s tasks & streak from cloud!`);
+                  } else {
+                    await pushCloudProfileSnapshot(nextKey, {
+                      ...buildCurrentSyncSnapshot(),
+                      username: cleanNick,
+                    });
+                    setWelcomeThemeBanner(`☁️ Cloud sync enabled for ${cleanNick}!`);
+                    setTimeout(() => setWelcomeThemeBanner(null), 3500);
+                  }
+                } else {
+                  setWelcomeThemeBanner(`✓ Profile saved as ${cleanNick}!`);
+                  setTimeout(() => setWelcomeThemeBanner(null), 3500);
+                }
                 setShowAccountModal(false);
-                setWelcomeThemeBanner(`✓ Profile saved as ${cleanNick}!`);
-                setTimeout(() => setWelcomeThemeBanner(null), 3500);
               }}
               style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}
             >
               <label style={{ fontSize: '0.78rem', fontWeight: 700, color: '#e2e8f0' }}>
-                Update Nickname or Link Optional Email:
+                Username & Cross-Device Sync PIN (No Email Needed):
               </label>
               <input
                 type="text"
                 className="input-field"
-                placeholder="Your Nickname"
+                placeholder="Your Username (e.g., Isagi11)"
                 value={nicknameInput}
                 onChange={e => setNicknameInput(e.target.value)}
               />
               <input
+                type="password"
+                inputMode="numeric"
+                maxLength={12}
+                className="input-field"
+                placeholder="4-Digit Sync PIN (enter same Username + PIN on phone to sync!)"
+                value={syncPinInput}
+                onChange={e => setSyncPinInput(e.target.value)}
+              />
+              <input
                 type="email"
                 className="input-field"
-                placeholder="Optional Email (leave blank for Guest Mode)"
+                placeholder="Optional Email (only for Pro receipts / Owner login)"
                 value={gmailInput}
                 onChange={e => setGmailInput(e.target.value)}
               />
-              <button type="submit">✓ Save Profile Changes</button>
+              <button type="submit">✓ Save Profile & Sync Account</button>
             </form>
+
+            {/* Cross-Device Cloud Sync & Instant Phone Transfer Box */}
+            <div
+              style={{
+                padding: '0.8rem 0.9rem',
+                borderRadius: '14px',
+                background: 'rgba(56, 189, 248, 0.08)',
+                border: '1px solid rgba(56, 189, 248, 0.35)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#bae6fd' }}>
+                  ☁️ Sync Tasks, Streak & Achievements to Phone / Tablet
+                </span>
+                <span style={{ fontSize: '0.68rem', color: isCloudSyncConfigured() ? '#4ade80' : '#fde047', fontWeight: 700 }}>
+                  {isCloudSyncConfigured()
+                    ? cloudSyncStatus === 'syncing'
+                      ? '⏳ Syncing...'
+                      : '● Cloud Auto-Sync ON'
+                    : '⚡ Instant Link Mode'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="outline"
+                  style={{ flex: 1, fontSize: '0.74rem', padding: '0.45rem 0.65rem' }}
+                  onClick={() => {
+                    const code = encodePortableSyncCode(buildCurrentSyncSnapshot());
+                    const syncUrl = `${window.location.origin}${window.location.pathname}?sync=${encodeURIComponent(code)}`;
+                    navigator.clipboard
+                      .writeText(syncUrl)
+                      .then(() => {
+                        setPortableSyncFeedback(
+                          '✓ Sync Link copied! Open it on your phone/iPad to transfer all tasks, streak & achievements instantly.'
+                        );
+                        setTimeout(() => setPortableSyncFeedback(''), 5000);
+                      })
+                      .catch(() => {
+                        setPortableSyncFeedback('Copy failed — use the Sync Code box instead.');
+                      });
+                  }}
+                >
+                  📲 Copy Sync Link for Phone
+                </button>
+                <button
+                  type="button"
+                  className="outline"
+                  style={{ flex: 1, fontSize: '0.74rem', padding: '0.45rem 0.65rem' }}
+                  onClick={() => {
+                    const code = encodePortableSyncCode(buildCurrentSyncSnapshot());
+                    navigator.clipboard.writeText(code).then(() => {
+                      setPortableSyncFeedback('✓ Sync Code copied! Paste it on your other device.');
+                      setTimeout(() => setPortableSyncFeedback(''), 4000);
+                    });
+                  }}
+                >
+                  📋 Copy Sync Code
+                </button>
+              </div>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <input
+                  type="text"
+                  className="input-field"
+                  placeholder="Paste Sync Code (FA1-...) from another device..."
+                  value={portableSyncCodeInput}
+                  onChange={e => setPortableSyncCodeInput(e.target.value)}
+                  style={{ padding: '0.42rem 0.65rem', fontSize: '0.74rem', flex: 1 }}
+                />
+                <button
+                  type="button"
+                  style={{ padding: '0.42rem 0.75rem', fontSize: '0.74rem' }}
+                  onClick={() => {
+                    const decoded = decodePortableSyncCode(portableSyncCodeInput);
+                    if (!decoded) {
+                      setPortableSyncFeedback('⚠️ Invalid sync code. Copy a fresh code from your other device.');
+                      return;
+                    }
+                    applySyncedSnapshot(decoded, `☁️ Imported ${decoded.tasks.length} tasks & streak!`);
+                    setPortableSyncCodeInput('');
+                    setPortableSyncFeedback('✓ All tasks, streak & achievements synced!');
+                    setTimeout(() => setPortableSyncFeedback(''), 4000);
+                  }}
+                >
+                  Import
+                </button>
+              </div>
+              {portableSyncFeedback && (
+                <div style={{ fontSize: '0.72rem', color: '#86efac', fontWeight: 600 }}>
+                  {portableSyncFeedback}
+                </div>
+              )}
+            </div>
 
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               {!isProMember ? (

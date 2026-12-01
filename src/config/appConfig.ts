@@ -16,13 +16,19 @@ export const APP_CONFIG = {
   USER_TRACKING_WEBHOOK_URL: '',
 
   // Privacy-First Anonymous Product Analytics (PostHog — tracks active users without requiring email)
-  // Get a free key at https://posthog.com and paste it here (or set VITE_POSTHOG_KEY in Vercel)
   POSTHOG_KEY: '',
   POSTHOG_HOST: 'https://us.i.posthog.com',
 
+  // Real-Time Online Active Users & Cross-Device Cloud Sync (Supabase Free Tier — NO email required!)
+  // Create a free project at https://supabase.com, run supabase_schema.sql, and paste URL + Anon Key:
+  SUPABASE_URL: '',
+  SUPABASE_ANON_KEY: '',
+
+  // Real Spotify External App Sync (Spotify OAuth 2.0 PKCE — No client secret needed!)
+  // Create a free app at https://developer.spotify.com/dashboard, add your site URL as Redirect URI, and paste Client ID:
+  SPOTIFY_CLIENT_ID: '',
+
   // Stripe Checkout & Billing Portal Configuration
-  // 1) For GitHub Pages / zero-backend: paste your Stripe Payment Links (https://buy.stripe.com/...)
-  // 2) For Vercel Serverless: set STRIPE_SECRET_KEY + STRIPE_PRICE_MONTHLY + STRIPE_PRICE_ANNUAL in Vercel env
   PRO_CHECKOUT_URL: '',
   PRO_ANNUAL_CHECKOUT_URL: '',
   STRIPE_BILLING_PORTAL_URL: '',

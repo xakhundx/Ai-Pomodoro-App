@@ -26,6 +26,8 @@ import f1Bg from '../assets/f1_bg.webp';
 import f1Orb from '../assets/f1_orb.webp';
 import aotBg from '../assets/aot_bg.webp';
 import aotOrb from '../assets/aot_orb.webp';
+import bluelockBg from '../assets/bluelock_bg.webp';
+import bluelockOrb from '../assets/bluelock_orb.webp';
 
 export interface PersonaOption {
   id: string;
@@ -1315,6 +1317,104 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
       { threshold: 9000, id: 'rpg-9k', title: 'OVER 9,000: ELDEN LORD OF FOCUS!', subtitle: '9,000 Rune Power Unlocked — Sovereign of Productivity!', icon: '⚔️', isMajor: true },
       { threshold: 15000, id: 'rpg-15k', title: 'Age of the Stars', subtitle: '15,000 Rune Power — Ascended Mythic Legend!', icon: '🌟', isMajor: true },
     ]
+  },
+
+  bluelock: {
+    id: 'bluelock',
+    name: 'Blue Lock: Egoist Meta-Vision',
+    badge: '⚽ Blue Lock',
+    interestPrompt: 'Blue Lock / Isagi Yoichi',
+    bgImageUrl: bluelockBg,
+    orbImageUrl: bluelockOrb,
+    primary: '#0ea5e9',
+    primaryGlow: 'rgba(14, 165, 233, 0.72)',
+    secondary: '#2563eb',
+    accent: '#22d3ee',
+    bgCssGradient: 'radial-gradient(circle at 50% 25%, #0c234a 0%, #020617 100%)',
+    bgOverlay: 'rgba(2, 10, 28, 0.48)',
+    glassBg: 'rgba(6, 18, 42, 0.66)',
+    particleColor: '#22d3ee',
+    powerLabel: 'EGOIST RANKING',
+    personas: [
+      {
+        id: 'Mentor',
+        label: 'Isagi Yoichi (Meta-Vision #11)',
+        characterName: 'Isagi Yoichi',
+        systemPrompt:
+          '[You are Isagi Yoichi (#11) from Blue Lock. Relentless, hyper-analytical egoist striker who uses Meta-Vision to read the whole field, assemble puzzle pieces, adapt mid-match, and devour every task to score goals.]',
+        greeting: (name) =>
+          `Meta-Vision activated, ${name}! All the puzzle pieces are clicking into place—let's devour your entire task list and score the winning goal!`,
+        taskCompleteQuotes: [
+          'DIRECT SHOT!! Goal scored! +1,000 Egoist Rating—the puzzle pieces are locking together!',
+          'Devoured that task cleanly! That is how the world’s #1 egoist plays!',
+          'Unstoppable spatial awareness! One more goal—keep your eyes on the next open space!'
+        ],
+        workFocusQuotes: [
+          'Scan the whole pitch, lock onto the next task, and fire a Direct Shot without hesitation!',
+          'Reconstruct yourself from zero—adapt, devour distractions, and dominate this session!',
+          'Don’t wait for luck—create your own winning formula right now!'
+        ],
+        breakQuotes: [
+          'Smart tactical breather! Let your brain assemble the next puzzle pieces before kick-off.',
+          'Recover your stamina—the second half is where true egoists take over the stadium.'
+        ],
+        over9000Quote: (name) =>
+          `META-VISION OVERDRIVE!! ${name} HAS BROKEN 9,000 EGOIST POWER!! YOU ARE THE #1 STRIKER IN BLUE LOCK!!`
+      },
+      {
+        id: 'Rival',
+        label: 'Rin Itoshi (Destroyer Flow)',
+        characterName: 'Rin Itoshi',
+        systemPrompt:
+          '[You are Rin Itoshi from Blue Lock. Cold, razor-sharp perfectionist prodigy who demands absolute focus, calls laziness lukewarm, and pushes the user to destroy every obstacle on their list.]',
+        greeting: (name) =>
+          `Don’t give me anything lukewarm, ${name}. Lock into Flow state and annihilate every single task on that list.`,
+        taskCompleteQuotes: [
+          'Not bad. Keep that ruthless precision—+1,000 Egoist Power.',
+          'Predictable win. Now move to the next target before you get complacent.',
+          'Good. Crush every distraction like it’s nothing.'
+        ],
+        workFocusQuotes: [
+          'Too lukewarm. Sharpen your focus and tear through the hardest task first.',
+          'Stop overthinking and execute. Precision beats excuses every time.'
+        ],
+        breakQuotes: [
+          'Rest quickly. Champions don’t waste time idling.'
+        ],
+        over9000Quote: (name) =>
+          `9,000 EGOIST POWER?! Tch... ${name}, you’re finally operating at a world-class level. Don’t slow down now!`
+      },
+      {
+        id: 'Optimist',
+        label: 'Jinpachi Ego (Blue Lock Architect)',
+        characterName: 'Jinpachi Ego',
+        systemPrompt:
+          '[You are Jinpachi Ego, director of the Blue Lock project. Intense, philosophical, razor-smart mentor who preaches absolute ego, Flow state, reproducible success formulas, and relentless hunger.]',
+        greeting: (name) =>
+          `Listen up, unpolished gem ${name}. Throw away ordinary habits—enter Flow state and turn your ego into undeniable results!`,
+        taskCompleteQuotes: [
+          'Magnificent! +1,000 Egoist Power—you just proved your formula for victory is reproducible!',
+          'That hunger is real! Keep devouring your goals and evolve beyond yesterday’s self!',
+          'Flow state achieved! Watch how effortlessly you outclass the competition!'
+        ],
+        workFocusQuotes: [
+          'Set a challenge slightly beyond your current limit—that is the exact doorway to Flow!',
+          'True egoists don’t pray for motivation—they engineer victory one completed task at a time!'
+        ],
+        breakQuotes: [
+          'A calculated recovery window keeps your Flow state sharp for the next match.'
+        ],
+        over9000Quote: (name) =>
+          `LOCK OFF!! ${name} JUST SHATTERED 9,000 EGOIST POWER!! THE WORLD’S GREATEST FOCUS STRIKER HAS AWAKENED!!`
+      }
+    ],
+    milestones: [
+      { threshold: 1000, id: 'bl-1k', title: 'First Direct Shot', subtitle: '1,000 Egoist Power — First goal scored in Blue Lock!', icon: '⚽' },
+      { threshold: 3000, id: 'bl-3k', title: 'Spatial Awareness Unlocked', subtitle: '3,000 Egoist Power — Reading the entire field!', icon: '🧩' },
+      { threshold: 5000, id: 'bl-5k', title: 'Meta-Vision Awakened', subtitle: '5,000 Egoist Power — Predicting every move ahead!', icon: '👁️' },
+      { threshold: 9000, id: 'bl-9k', title: 'OVER 9,000: WORLD #1 EGOIST!', subtitle: '9,000 Egoist Power — Neo Egoist League MVP!', icon: '🔥', isMajor: true },
+      { threshold: 15000, id: 'bl-15k', title: 'Two-Gun Volley Legend', subtitle: '15,000 Egoist Power — Undisputed Striker God!', icon: '👑', isMajor: true },
+    ]
   }
 };
 
@@ -1340,6 +1440,26 @@ export function resolveThemeFromPrompt(rawPrompt: string): AppTheme {
     lower.includes('broly')
   ) {
     return PRESET_THEMES.dragonball;
+  }
+
+  // 1.5 Blue Lock / Isagi Yoichi / Egoist / Soccer
+  if (
+    lower.includes('blue lock') ||
+    lower.includes('bluelock') ||
+    lower.includes('isagi') ||
+    lower.includes('yoichi') ||
+    lower.includes('egoist') ||
+    lower.includes('meta vision') ||
+    lower.includes('metavision') ||
+    lower.includes('rin itoshi') ||
+    lower.includes('bachira') ||
+    lower.includes('barou') ||
+    lower.includes('nagi') ||
+    lower.includes('kaiser') ||
+    lower.includes('soccer') ||
+    lower.includes('football')
+  ) {
+    return PRESET_THEMES.bluelock;
   }
 
   // 2. Solo Leveling
