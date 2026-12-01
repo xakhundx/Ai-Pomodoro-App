@@ -1,5 +1,5 @@
 import { APP_CONFIG } from '../config/appConfig';
-import { Task } from './gemini';
+import type { Task } from './gemini';
 
 export interface CloudFocusDayLog {
   date: string;
@@ -11,6 +11,7 @@ export interface CloudFocusDayLog {
 export interface CloudSyncSnapshot {
   username: string;
   tasks: Task[];
+  activeTaskId?: string | null;
   powerLevel: number;
   focusHistory: CloudFocusDayLog[];
   unlockedAchievementIds: string[];

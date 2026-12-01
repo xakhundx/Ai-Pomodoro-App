@@ -1,19 +1,9 @@
 /// <reference types="vite/client" />
-import { PersonaOption } from '../themes/themeEngine';
+import { APP_CONFIG } from '../config/appConfig';
+import type { PersonaOption } from '../themes/themeEngine';
+import type { ChatTurn, Subtask, Task, TaskPriority } from '../types/app';
 
-export interface Task {
-  id: string;
-  text: string;
-  completed: boolean;
-}
-
-export interface ChatTurn {
-  id: string;
-  sender: 'user' | 'ai';
-  author: string;
-  text: string;
-  timestamp: string;
-}
+export type { ChatTurn, Subtask, Task, TaskPriority };
 
 interface CharacterProfile {
   world: string;
@@ -1726,6 +1716,47 @@ function buildSmartTaskBreakdown(
   return `${persona.characterName}'s 3-Step Play for "${taskText}", ${userNickname}: 1️⃣ ${steps[0]} 2️⃣ ${steps[1]} 3️⃣ ${steps[2]}`;
 }
 
+const unavailableCoachEndpoints = new Set<string>();
+
+export function resetCoachEndpointCache(): void {
+  unavailableCoachEndpoints.clear();
+}
+
+export function resolveCoachApiUrl(hostnameOverride?: string): string | null {
+  const envUrl =
+    typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_COACH_API_URL
+      ? String((import.meta as any).env.VITE_COACH_API_URL).trim()
+      : '';
+  let storedUrl = '';
+  try {
+    storedUrl =
+      typeof localStorage !== 'undefined'
+        ? (localStorage.getItem('pomodoro-coach-api-url') || '').trim()
+        : '';
+  } catch {
+    storedUrl = '';
+  }
+  const configUrl = (APP_CONFIG.COACH_API_URL || '').trim();
+  const explicitUrl = envUrl || storedUrl || configUrl;
+  if (explicitUrl) {
+    return explicitUrl;
+  }
+
+  const host =
+    hostnameOverride !== undefined
+      ? hostnameOverride
+      : typeof window !== 'undefined'
+      ? window.location.hostname
+      : '';
+
+  // Static hosts like GitHub Pages have no serverless /api/coach — skip fetch to avoid 404 console spam
+  if (host.endsWith('.github.io')) {
+    return null;
+  }
+
+  return '/api/coach';
+}
+
 export async function askGemini(
   prompt: string,
   tasks: Task[],
@@ -1733,12 +1764,15 @@ export async function askGemini(
   persona: PersonaOption,
   userNickname: string,
   powerLevel: number,
-  history: ChatTurn[] = []
+  history: ChatTurn[] = [],
+  activeTaskId: string | null = null
 ): Promise<string> {
   const generateSmartPersonaResponse = (): string => {
     const isWork = timerState.mode === 'Work';
     const incomplete = tasks.filter(t => !t.completed);
     const completed = tasks.filter(t => t.completed);
+    const pinnedTask = activeTaskId ? incomplete.find(t => t.id === activeTaskId) || null : null;
+    const highPriorityTasks = incomplete.filter(t => t.priority === 'high');
     const cleanPrompt = prompt.trim();
     const lowerPrompt = cleanPrompt.toLowerCase();
     const minsLeft = Math.max(1, Math.floor(timerState.timeLeft / 60));
@@ -1748,8 +1782,9 @@ export async function askGemini(
     // 1. Task completion automatic trigger
     if (lowerPrompt.includes('task status update: just completed')) {
       const quote = pickFresh(`${cachePrefix}:complete`, persona.taskCompleteQuotes);
-      if (incomplete.length > 0) {
-        return `${quote} Next up on your radar: "${incomplete[0].text}".`;
+      const nextTarget = pinnedTask || highPriorityTasks[0] || incomplete[0];
+      if (nextTarget) {
+        return `${quote} Next up on your radar: "${nextTarget.text}".`;
       }
       return `${quote} You cleared EVERY task on your board, ${userNickname}! Take a victory breath or add your next wave of goals!`;
     }
@@ -1766,14 +1801,39 @@ export async function askGemini(
       if (incomplete.length === 0) {
         return `Your board is clear right now, ${userNickname}! Add a task on the right panel and tap "🧩 Break Down #1"—I'll split it into 3 fast steps for you!`;
       }
-      // Check if user mentioned words matching a specific task
+      // Check if user mentioned specific non-generic words matching a task; otherwise prefer pinned active task or high priority
+      const genericWords = new Set([
+        'task',
+        'tasks',
+        'step',
+        'steps',
+        'break',
+        'down',
+        'help',
+        'with',
+        'this',
+        'that',
+        'from',
+        'your',
+        'about',
+        'make',
+        'need',
+        'want',
+        'should',
+        'could',
+        'please',
+        'first',
+      ]);
       const matchedTask =
         incomplete.find(t =>
           t.text
             .toLowerCase()
-            .split(/\s+/)
-            .some(w => w.length >= 4 && lowerPrompt.includes(w))
-        ) || incomplete[0];
+            .split(/[^a-z0-9]+/)
+            .some(w => w.length >= 4 && !genericWords.has(w) && lowerPrompt.includes(w))
+        ) ||
+        pinnedTask ||
+        highPriorityTasks[0] ||
+        incomplete[0];
       return buildSmartTaskBreakdown(matchedTask.text, persona, userNickname);
     }
 
@@ -1788,7 +1848,7 @@ export async function askGemini(
       lowerPrompt.includes('rival') ||
       lowerPrompt.includes('strongest') ||
       lowerPrompt.includes('move') ||
-      lowerPrompt.includes('power') && lowerPrompt.includes('your') ||
+      (lowerPrompt.includes('power') && lowerPrompt.includes('your')) ||
       lowerPrompt.includes('technique') ||
       lowerPrompt.includes('meta-vision') ||
       lowerPrompt.includes('meta vision') ||
@@ -1929,18 +1989,30 @@ export async function askGemini(
         return `Your task list is completely clear right now, ${userNickname}! Add 2–3 objectives on the right panel and ask me again—I'll build the sharpest game plan for you.`;
       }
       if (incomplete.length === 1) {
-        return `One target left on the board, ${userNickname}: "${incomplete[0].text}". Lock into a ${minsLeft}-minute focus block, shut out distractions, and claim +1,000 Power!`;
+        const only = incomplete[0];
+        const remainingSub = (only.subtasks || []).find(s => !s.completed);
+        const stepNote = remainingSub ? ` Start with step "${remainingSub.text}".` : '';
+        return `One target left on the board, ${userNickname}: "${only.text}".${stepNote} Lock into a ${minsLeft}-minute focus block, shut out distractions, and claim +1,000 Power!`;
       }
 
       const quickKeywords = ['email', 'reply', 'call', 'check', 'send', 'clean', 'review', 'fix', 'quick', 'read'];
       const quickWin = incomplete.find(
         t => quickKeywords.some(k => t.text.toLowerCase().includes(k)) || t.text.length < 24
       );
-      const firstRecommended = quickWin || incomplete[0];
-      const secondRecommended = incomplete.find(t => t.id !== firstRecommended.id) || incomplete[1];
+      const firstRecommended = pinnedTask || highPriorityTasks[0] || quickWin || incomplete[0];
+      const secondRecommended =
+        incomplete.find(t => t.id !== firstRecommended.id && t.priority === 'high') ||
+        incomplete.find(t => t.id !== firstRecommended.id) ||
+        incomplete[1];
       const opener = profile ? `${persona.characterName}'s Game Plan` : 'Game Plan';
+      const firstTag =
+        pinnedTask && firstRecommended.id === pinnedTask.id
+          ? 'your pinned focus task '
+          : firstRecommended.priority === 'high'
+          ? 'your High-Priority target '
+          : '';
 
-      return `${opener} for your ${incomplete.length} tasks, ${userNickname}: 1️⃣ Warm up with "${firstRecommended.text}" for fast momentum (+1,000 Power). 2️⃣ Carry that flow straight into "${secondRecommended.text}". Hit "Start Focus" when ready!`;
+      return `${opener} for your ${incomplete.length} tasks, ${userNickname}: 1️⃣ Lock in on ${firstTag}"${firstRecommended.text}" for fast momentum (+1,000 Power). 2️⃣ Carry that flow straight into "${secondRecommended.text}". Hit "Start Focus" when ready!`;
     }
 
     // 13. Power level / Timer / Status check
@@ -1952,18 +2024,22 @@ export async function askGemini(
       lowerPrompt.includes('timer')
     ) {
       const remainingTo9k = Math.max(0, 9000 - powerLevel);
+      const activeNote = pinnedTask
+        ? ` Active focus: "${pinnedTask.text}" (${pinnedTask.pomodorosCompleted || 0} rounds).`
+        : '';
       if (remainingTo9k > 0) {
         const tasksNeeded = Math.ceil(remainingTo9k / 1000);
-        return `${userNickname}, you're at ${powerLevel.toLocaleString()} Power (${completed.length} done, ${incomplete.length} remaining • ${minsLeft}m on clock). Crush ${tasksNeeded} more task${tasksNeeded === 1 ? '' : 's'} to unlock the 9,000 milestone!`;
+        return `${userNickname}, you're at ${powerLevel.toLocaleString()} Power (${completed.length} done, ${incomplete.length} remaining • ${minsLeft}m on clock).${activeNote} Crush ${tasksNeeded} more task${tasksNeeded === 1 ? '' : 's'} to unlock the 9,000 milestone!`;
       }
-      return `${persona.over9000Quote(userNickname)} Current Power: ${powerLevel.toLocaleString()} (${completed.length} tasks completed)!`;
+      return `${persona.over9000Quote(userNickname)} Current Power: ${powerLevel.toLocaleString()} (${completed.length} tasks completed)!${activeNote}`;
     }
 
     // 14. Motivation / Hype request
     if (lowerPrompt.includes('motivate') || lowerPrompt.includes('hype') || lowerPrompt.includes('encourage')) {
       const focusQuote = pickFresh(`${cachePrefix}:focus`, persona.workFocusQuotes);
-      if (incomplete.length > 0) {
-        return `${focusQuote} Lock in on "${incomplete[0].text}" for the next ${minsLeft} minutes!`;
+      const target = pinnedTask || highPriorityTasks[0] || incomplete[0];
+      if (target) {
+        return `${focusQuote} Lock in on "${target.text}" for the next ${minsLeft} minutes!`;
       }
       return `${focusQuote} Every single completed task adds +1,000 Power!`;
     }
@@ -1973,59 +2049,66 @@ export async function askGemini(
       return pickFresh(`${cachePrefix}:casual`, profile.casualReply(userNickname, cleanPrompt));
     }
 
-    if (isWork && incomplete.length > 0) {
-      return `I hear you, ${userNickname}! Whenever you're ready to focus, I recommend kicking off with "${incomplete[0].text}". Ask me to break it down anytime!`;
+    const focusTarget = pinnedTask || incomplete[0];
+    if (isWork && focusTarget) {
+      return `I hear you, ${userNickname}! Whenever you're ready to focus, I recommend kicking off with "${focusTarget.text}". Ask me to break it down anytime!`;
     }
     return `Got it, ${userNickname}! I'm always here to chat, share lore, or help break down your next task.`;
   };
 
-  // Optional live Gemini call if VITE_GEMINI_API_KEY is configured
-  const envApiKey = import.meta.env.VITE_GEMINI_API_KEY || '';
-  if (!envApiKey) {
+  // Call serverless /api/coach (Gemini 2.5 Flash on server — zero frontend API keys!)
+  const coachEndpoint = resolveCoachApiUrl();
+  if (!coachEndpoint || unavailableCoachEndpoints.has(coachEndpoint)) {
     return generateSmartPersonaResponse();
   }
 
   const profile = CHARACTER_PROFILES[persona.characterName];
-  const recentHistoryText = history
-    .slice(-6)
-    .map(m => `${m.sender === 'user' ? userNickname : m.author}: ${m.text}`)
-    .join('\n');
-
-  const systemInstructions = `${persona.systemPrompt}
-You are ${persona.characterName}${profile ? ` from ${profile.world} (signature: ${profile.signatureMove})` : ''}, coaching "${userNickname}" inside Focus Arena (an AI Pomodoro app created by Ammar Akhund).
-Current User Power Level: ${powerLevel} (+1,000 per task, major milestone at 9,000).
-Current User Tasks: ${tasks.map(t => `[${t.completed ? 'x' : ' '}] ${t.text}`).join(' | ') || 'No tasks added yet.'}
-Current Timer State: ${timerState.mode} mode, ${Math.floor(timerState.timeLeft / 60)}:${(timerState.timeLeft % 60).toString().padStart(2, '0')} remaining.
-${recentHistoryText ? `Recent conversation:\n${recentHistoryText}\n` : ''}
-IMPORTANT:
-- Stay deeply, authentically in character with accurate lore knowledge from your universe.
-- If chatting casually or asked lore/fun questions, reply naturally in character without forcing task talk.
-- If asked to organize, prioritize, study, or break down a task, give concrete, practical steps referencing their actual tasks in character.
-Keep responses crisp (2-4 sentences max) and engaging.`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 11000);
 
   try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${envApiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [{ text: `${systemInstructions}\n\nUser: ${prompt}` }],
-            },
-          ],
-        }),
-      }
-    );
+    const response = await fetch(coachEndpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        prompt,
+        userNickname,
+        powerLevel,
+        timerState,
+        activeTaskId,
+        tasks: tasks.slice(0, 30),
+        history: history.slice(-8).map(turn => ({
+          sender: turn.sender,
+          text: turn.text,
+        })),
+        persona: {
+          id: persona.id,
+          characterName: persona.characterName,
+          systemPrompt: persona.systemPrompt,
+          world: profile?.world || '',
+          signatureMove: profile?.signatureMove || '',
+        },
+      }),
+    });
 
-    const data = await response.json();
-    if (data.error || !data.candidates?.[0]?.content?.parts?.[0]?.text) {
+    if (response.status === 404 || response.status === 405 || response.status === 503) {
+      unavailableCoachEndpoints.add(coachEndpoint);
       return generateSmartPersonaResponse();
     }
-    return data.candidates[0].content.parts[0].text;
+
+    if (!response.ok) {
+      return generateSmartPersonaResponse();
+    }
+
+    const data = await response.json().catch(() => null);
+    if (data && typeof data.reply === 'string' && data.reply.trim()) {
+      return data.reply.trim();
+    }
+    return generateSmartPersonaResponse();
   } catch {
     return generateSmartPersonaResponse();
+  } finally {
+    clearTimeout(timeoutId);
   }
 }

@@ -241,7 +241,7 @@ function AICore({
   );
 }
 
-export default function AvatarCanvas({
+function AvatarCanvas({
   mode = 'Work',
   isRunning = false,
   theme = PRESET_THEMES.dragonball,
@@ -311,3 +311,5 @@ export default function AvatarCanvas({
     </div>
   );
 }
+
+export default React.memo(AvatarCanvas);

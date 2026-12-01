@@ -28,6 +28,10 @@ export const APP_CONFIG = {
   // Create a free app at https://developer.spotify.com/dashboard, add your site URL as Redirect URI, and paste Client ID:
   SPOTIFY_CLIENT_ID: '',
 
+  // Optional Serverless AI Coach URL (e.g. https://your-app.vercel.app/api/coach when frontend is static-hosted on GitHub Pages)
+  // On Vercel deployments, `/api/coach` is used automatically with server-side GEMINI_API_KEY.
+  COACH_API_URL: '',
+
   // Stripe Checkout & Billing Portal Configuration
   PRO_CHECKOUT_URL: '',
   PRO_ANNUAL_CHECKOUT_URL: '',
