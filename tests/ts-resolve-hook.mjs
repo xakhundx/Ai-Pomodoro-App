@@ -3,6 +3,8 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
+const ASSET_EXTENSIONS = new Set(['.webp', '.png', '.jpg', '.jpeg', '.svg', '.gif']);
+
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (
@@ -19,5 +21,17 @@ registerHooks({
       }
     }
     return nextResolve(specifier, context);
+  },
+  load(url, context, nextLoad) {
+    const ext = path.extname(url.split('?')[0]).toLowerCase();
+    if (ASSET_EXTENSIONS.has(ext)) {
+      const filename = path.basename(url.split('?')[0]);
+      return {
+        format: 'module',
+        shortCircuit: true,
+        source: `export default ${JSON.stringify(filename)};`,
+      };
+    }
+    return nextLoad(url, context);
   },
 });

@@ -1,7 +1,7 @@
 import React from 'react';
 import { APP_CONFIG } from '../../config/appConfig';
 import { isCloudSyncConfigured, LiveOnlineUser } from '../../services/cloudSync';
-import type { AppTheme } from '../../themes/themeEngine';
+import { AppTheme, PRESET_THEMES } from '../../themes/themeEngine';
 import type { FocusMetrics } from '../../types/app';
 
 /* ==================== ACHIEVEMENTS MODAL ==================== */
@@ -401,16 +401,11 @@ export const FeedbackModals: React.FC<FeedbackModalsProps> = React.memo(
                 className="input-field"
                 style={{ padding: '0.65rem', background: '#0f172a' }}
               >
-                <option value="Dragon Ball Super">🐉 Dragon Ball Super</option>
-                <option value="Blue Lock">⚽ Blue Lock</option>
-                <option value="Solo Leveling">⚔️ Solo Leveling</option>
-                <option value="Jujutsu Kaisen">🤞 Jujutsu Kaisen</option>
-                <option value="Demon Slayer">🔥 Demon Slayer</option>
-                <option value="One Piece">🏴‍☠️ One Piece</option>
-                <option value="The Walking Dead">🧟 AMC&apos;s The Walking Dead</option>
-                <option value="Cyberpunk: Edgerunners">🤖 Cyberpunk: Edgerunners / 2077</option>
-                <option value="Naruto / Shinobi">🍥 Shinobi Chakra (Naruto)</option>
-                <option value="Dark Fantasy (Elden Ring)">⚔️ Dark Fantasy (Elden Ring)</option>
+                {Object.values(PRESET_THEMES).map(preset => (
+                  <option key={preset.id} value={preset.name}>
+                    {preset.badge} {preset.name}
+                  </option>
+                ))}
                 <option value="Custom AI Theme">✨ Custom AI Generated Theme</option>
               </select>
             </div>

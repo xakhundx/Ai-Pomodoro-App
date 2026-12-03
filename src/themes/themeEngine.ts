@@ -1,7 +1,13 @@
 import topArenaBg from '../assets/top_arena.webp';
 import gokuVegetaOrb from '../assets/goku_vegeta.webp';
+import dbzWhisOrb from '../assets/dbz_whis_orb.webp';
+import dbzVegetaOrb from '../assets/dbz_vegeta_orb.webp';
+import dbzGokuOrb from '../assets/dbz_goku_orb.webp';
 import twdBg from '../assets/twd_bg.webp';
 import twdOrb from '../assets/twd_orb.webp';
+import twdRickOrb from '../assets/twd_rick_orb.webp';
+import twdDarylOrb from '../assets/twd_daryl_orb.webp';
+import twdCarolOrb from '../assets/twd_carol_orb.webp';
 import cyberpunkBg from '../assets/cyberpunk_bg.webp';
 import cyberpunkOrb from '../assets/cyberpunk_orb.webp';
 import shinobiBg from '../assets/shinobi_bg.webp';
@@ -22,12 +28,56 @@ import tlouBg from '../assets/tlou_bg.webp';
 import tlouOrb from '../assets/tlou_orb.webp';
 import avengersBg from '../assets/avengers_bg.webp';
 import avengersOrb from '../assets/avengers_orb.webp';
+import avengersIronmanOrb from '../assets/avengers_ironman_orb.webp';
+import avengersCapOrb from '../assets/avengers_cap_orb.webp';
+import avengersThorOrb from '../assets/avengers_thor_orb.webp';
 import f1Bg from '../assets/f1_bg.webp';
 import f1Orb from '../assets/f1_orb.webp';
+import f1MaxOrb from '../assets/f1_max_orb.webp';
+import f1LewisOrb from '../assets/f1_lewis_orb.webp';
+import f1LeclercOrb from '../assets/f1_leclerc_orb.webp';
 import aotBg from '../assets/aot_bg.webp';
 import aotOrb from '../assets/aot_orb.webp';
 import bluelockBg from '../assets/bluelock_bg.webp';
 import bluelockOrb from '../assets/bluelock_orb.webp';
+import bluelockRinOrb from '../assets/bluelock_rin_orb.webp';
+import bluelockEgoOrb from '../assets/bluelock_ego_orb.webp';
+import juicewrldBg from '../assets/juicewrld_bg.webp';
+import juicewrldOrb from '../assets/juicewrld_orb.webp';
+import strangerthingsBg from '../assets/strangerthings_bg.webp';
+import strangerthingsOrb from '../assets/strangerthings_orb.webp';
+import minecraftBg from '../assets/minecraft_bg.webp';
+import minecraftOrb from '../assets/minecraft_orb.webp';
+import gtaviBg from '../assets/gtavi_bg.webp';
+import gtaviOrb from '../assets/gtavi_orb.webp';
+import godofwarBg from '../assets/godofwar_bg.webp';
+import godofwarOrb from '../assets/godofwar_orb.webp';
+import gymBg from '../assets/gym_bg.webp';
+import gymOrb from '../assets/gym_orb.webp';
+
+export type ThemeCategory = 'anime' | 'music' | 'gaming' | 'tv_cinema' | 'sports_lifestyle';
+
+export const THEME_CATEGORIES: { id: 'all' | ThemeCategory; label: string }[] = [
+  { id: 'all', label: '✨ All Worlds' },
+  { id: 'anime', label: '⚡ Anime' },
+  { id: 'music', label: '🎵 Music' },
+  { id: 'gaming', label: '🎮 Gaming' },
+  { id: 'tv_cinema', label: '🎬 TV & Movies' },
+  { id: 'sports_lifestyle', label: '🏆 Sports & Gym' },
+];
+
+export interface PersonaVisualTheme {
+  orbImageUrl?: string;
+  bgImageUrl?: string;
+  primary?: string;
+  primaryGlow?: string;
+  secondary?: string;
+  accent?: string;
+  bgOverlay?: string;
+  coreEmissive?: string;
+  particleColor?: string;
+  auraLabel?: string;
+}
 
 export interface PersonaOption {
   id: string;
@@ -39,6 +89,7 @@ export interface PersonaOption {
   workFocusQuotes: string[];
   breakQuotes: string[];
   over9000Quote: (nickname: string) => string;
+  visuals?: PersonaVisualTheme;
 }
 
 export interface AchievementMilestone {
@@ -54,6 +105,7 @@ export interface AppTheme {
   id: string;
   name: string;
   badge: string;
+  category: ThemeCategory;
   interestPrompt: string;
   isProCustom?: boolean;
   bgImageUrl?: string;
@@ -72,11 +124,37 @@ export interface AppTheme {
   milestones: AchievementMilestone[];
 }
 
+/**
+ * Merges the active world theme with the currently selected AI persona's visual aura & orb artwork.
+ * Keeps the base AppTheme untouched while dynamically transforming the 3D orb, particle bursts,
+ * atmospheric background overlay, and glowing HUD colors whenever the user switches characters!
+ */
+export function resolveEffectiveTheme(
+  theme: AppTheme,
+  persona?: PersonaOption | null
+): AppTheme {
+  const v = persona?.visuals;
+  if (!v) return theme;
+  return {
+    ...theme,
+    orbImageUrl: v.orbImageUrl || theme.orbImageUrl,
+    bgImageUrl: v.bgImageUrl || theme.bgImageUrl,
+    primary: v.primary || theme.primary,
+    primaryGlow: v.primaryGlow || theme.primaryGlow,
+    secondary: v.secondary || theme.secondary,
+    accent: v.accent || theme.accent,
+    bgOverlay: v.bgOverlay || theme.bgOverlay,
+    coreEmissive: v.coreEmissive || theme.coreEmissive,
+    particleColor: v.particleColor || theme.particleColor,
+  };
+}
+
 export const PRESET_THEMES: Record<string, AppTheme> = {
   dragonball: {
     id: 'dragonball',
     name: 'Dragon Ball Super (Free Tier)',
     badge: '🐉 Saiyan Arena',
+    category: 'anime',
     interestPrompt: 'Dragon Ball',
     isProCustom: false,
     bgImageUrl: topArenaBg,
@@ -110,7 +188,18 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Even deities enjoy a fine dessert and a moment of rest. Step away and recharge your spirit.'
         ],
-        over9000Quote: (name) => `Oh ho! ${name}, your Power Level has reached 9,000! Even Lord Beerus will take notice of this focus!`
+        over9000Quote: (name) => `Oh ho! ${name}, your Power Level has reached 9,000! Even Lord Beerus will take notice of this focus!`,
+        visuals: {
+          orbImageUrl: dbzWhisOrb,
+          primary: '#38bdf8',
+          primaryGlow: 'rgba(56, 189, 248, 0.7)',
+          secondary: '#818cf8',
+          accent: '#a5f3fc',
+          bgOverlay: 'rgba(8, 22, 48, 0.42)',
+          coreEmissive: '#0284c7',
+          particleColor: '#7dd3fc',
+          auraLabel: 'Angelic Ultra Instinct',
+        },
       },
       {
         id: 'Rival',
@@ -130,7 +219,18 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Recover your stamina quickly, warrior. The next round of training begins soon!'
         ],
-        over9000Quote: (name) => `WHAT?! IT'S OVER 9,000?! Impressive, ${name}... you're finally becoming a true elite warrior!`
+        over9000Quote: (name) => `WHAT?! IT'S OVER 9,000?! Impressive, ${name}... you're finally becoming a true elite warrior!`,
+        visuals: {
+          orbImageUrl: dbzVegetaOrb,
+          primary: '#a855f7',
+          primaryGlow: 'rgba(168, 85, 247, 0.78)',
+          secondary: '#c026d3',
+          accent: '#e879f9',
+          bgOverlay: 'rgba(26, 8, 44, 0.44)',
+          coreEmissive: '#7e22ce',
+          particleColor: '#e879f9',
+          auraLabel: 'Ultra Ego Destruction',
+        },
       },
       {
         id: 'Optimist',
@@ -150,7 +250,18 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Phew, great training session! Grab some food or water so we\'re ready for round two!'
         ],
-        over9000Quote: (name) => `WHOA!! ${name}, your Power Level is 9,000!! That's incredible—let's go even further beyond!!`
+        over9000Quote: (name) => `WHOA!! ${name}, your Power Level is 9,000!! That's incredible—let's go even further beyond!!`,
+        visuals: {
+          orbImageUrl: dbzGokuOrb,
+          primary: '#60a5fa',
+          primaryGlow: 'rgba(96, 165, 250, 0.75)',
+          secondary: '#38bdf8',
+          accent: '#e0f2fe',
+          bgOverlay: 'rgba(6, 18, 42, 0.40)',
+          coreEmissive: '#2563eb',
+          particleColor: '#e0f2fe',
+          auraLabel: 'Mastered Ultra Instinct',
+        },
       }
     ],
     milestones: [
@@ -166,6 +277,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     id: 'sololeveling',
     name: 'Solo Leveling (Shadow Monarch)',
     badge: '🗡️ Arise: Jin-Woo',
+    category: 'anime',
     interestPrompt: 'Solo Leveling',
     isProCustom: true,
     bgImageUrl: sololevelingBg,
@@ -199,7 +311,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           '[SYSTEM]: Stamina recovery active. Rest briefly before entering the next Red Gate.'
         ],
-        over9000Quote: (name) => `ARISE!! ${name}, your Monarch Mana has passed 9,000! You now command the entire Shadow Army as a National-Level Hunter!`
+        over9000Quote: (name) => `ARISE!! ${name}, your Monarch Mana has passed 9,000! You now command the entire Shadow Army as a National-Level Hunter!`,
+        visuals: {
+          primary: '#8b5cf6',
+          primaryGlow: 'rgba(139, 92, 246, 0.74)',
+          secondary: '#38bdf8',
+          accent: '#c084fc',
+          bgOverlay: 'rgba(8, 6, 26, 0.45)',
+          coreEmissive: '#6d28d9',
+          particleColor: '#38bdf8',
+          auraLabel: 'Shadow Monarch Arise',
+        },
       },
       {
         id: 'Rival',
@@ -219,7 +341,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Sheathe your daggers for a brief moment of recovery, my liege.'
         ],
-        over9000Quote: (name) => `9,000 Monarch Mana! All Shadow Knights kneel before your supreme focus, ${name}!`
+        over9000Quote: (name) => `9,000 Monarch Mana! All Shadow Knights kneel before your supreme focus, ${name}!`,
+        visuals: {
+          primary: '#dc2626',
+          primaryGlow: 'rgba(220, 38, 38, 0.74)',
+          secondary: '#7c3aed',
+          accent: '#f87171',
+          bgOverlay: 'rgba(28, 6, 14, 0.46)',
+          coreEmissive: '#991b1b',
+          particleColor: '#f87171',
+          auraLabel: 'Blood-Red Commander',
+        },
       },
       {
         id: 'Optimist',
@@ -239,7 +371,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Please rest your royal spirit, My Liege! I shall guard the perimeter while you recharge!'
         ],
-        over9000Quote: (name) => `KIEEEH!! OVER 9,000 MONARCH MANA!! ${name} IS TRULY THE SUPREME SOVEREIGN OF SHADOWS!!`
+        over9000Quote: (name) => `KIEEEH!! OVER 9,000 MONARCH MANA!! ${name} IS TRULY THE SUPREME SOVEREIGN OF SHADOWS!!`,
+        visuals: {
+          primary: '#06b6d4',
+          primaryGlow: 'rgba(6, 182, 212, 0.74)',
+          secondary: '#8b5cf6',
+          accent: '#67e8f9',
+          bgOverlay: 'rgba(4, 18, 30, 0.45)',
+          coreEmissive: '#0891b2',
+          particleColor: '#22d3ee',
+          auraLabel: 'Ant King Shadow Surge',
+        },
       }
     ],
     milestones: [
@@ -255,6 +397,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     id: 'demonslayer',
     name: 'Demon Slayer (Infinity Castle)',
     badge: '⚔️ Infinity Castle',
+    category: 'anime',
     interestPrompt: 'Demon Slayer / Kimetsu no Yaiba',
     isProCustom: true,
     bgImageUrl: demonslayerBg,
@@ -288,7 +431,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Rest your lungs and recover at the Butterfly Mansion before the next battle!'
         ],
-        over9000Quote: (name) => `HINOKAMI KAGURA: 13TH FORM!! ${name}, you've reached 9,000 Breathing Power and unlocked your Demon Slayer Mark!!`
+        over9000Quote: (name) => `HINOKAMI KAGURA: 13TH FORM!! ${name}, you've reached 9,000 Breathing Power and unlocked your Demon Slayer Mark!!`,
+        visuals: {
+          primary: '#10b981',
+          primaryGlow: 'rgba(16, 185, 129, 0.72)',
+          secondary: '#ef4444',
+          accent: '#fb923c',
+          bgOverlay: 'rgba(8, 22, 18, 0.44)',
+          coreEmissive: '#059669',
+          particleColor: '#fb923c',
+          auraLabel: 'Hinokami Sun Breathing',
+        },
       },
       {
         id: 'Mentor',
@@ -308,7 +461,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Enjoy a good bento box and catch your breath, young Hashira!'
         ],
-        over9000Quote: (name) => `SET YOUR HEART ABLAZE!! 9,000 Breathing Power, ${name}! You now stand among the highest-ranking Hashira!!`
+        over9000Quote: (name) => `SET YOUR HEART ABLAZE!! 9,000 Breathing Power, ${name}! You now stand among the highest-ranking Hashira!!`,
+        visuals: {
+          primary: '#f97316',
+          primaryGlow: 'rgba(249, 115, 22, 0.76)',
+          secondary: '#dc2626',
+          accent: '#fde047',
+          bgOverlay: 'rgba(32, 12, 8, 0.44)',
+          coreEmissive: '#ea580c',
+          particleColor: '#fde047',
+          auraLabel: 'Flame Hashira Blaze',
+        },
       },
       {
         id: 'Rival',
@@ -328,7 +491,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Regenerate your strength quickly. The night is far from over.'
         ],
-        over9000Quote: (name) => `9,000 Power... Extraordinary, ${name}. Even within the Infinity Castle, your focus is unmatched!`
+        over9000Quote: (name) => `9,000 Power... Extraordinary, ${name}. Even within the Infinity Castle, your focus is unmatched!`,
+        visuals: {
+          primary: '#be123c',
+          primaryGlow: 'rgba(190, 18, 60, 0.76)',
+          secondary: '#7e22ce',
+          accent: '#fb7185',
+          bgOverlay: 'rgba(24, 6, 18, 0.5)',
+          coreEmissive: '#881337',
+          particleColor: '#fb7185',
+          auraLabel: 'Infinity Castle Blood Moon',
+        },
       }
     ],
     milestones: [
@@ -344,6 +517,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     id: 'jjk',
     name: 'Jujutsu Kaisen (Domain Expansion)',
     badge: '🤞 Infinite Void',
+    category: 'anime',
     interestPrompt: 'Jujutsu Kaisen',
     isProCustom: true,
     bgImageUrl: jjkBg,
@@ -377,7 +551,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Keep your Infinity barrier up and grab something sweet to recharge your brain!'
         ],
-        over9000Quote: (name) => `DOMAIN EXPANSION: INFINITE VOID!! 9,000 Cursed Energy, ${name}!! Throughout Heaven and Earth, you alone are the Honored One!!`
+        over9000Quote: (name) => `DOMAIN EXPANSION: INFINITE VOID!! 9,000 Cursed Energy, ${name}!! Throughout Heaven and Earth, you alone are the Honored One!!`,
+        visuals: {
+          primary: '#38bdf8',
+          primaryGlow: 'rgba(56, 189, 248, 0.76)',
+          secondary: '#818cf8',
+          accent: '#c084fc',
+          bgOverlay: 'rgba(6, 14, 34, 0.44)',
+          coreEmissive: '#0284c7',
+          particleColor: '#a855f7',
+          auraLabel: 'Limitless Infinite Void',
+        },
       },
       {
         id: 'Rival',
@@ -397,7 +581,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Use Reverse Cursed Technique and restore your stamina before the next clash.'
         ],
-        over9000Quote: (name) => `MALEVOLENT SHRINE!! 9,000 Cursed Energy! Stand proud, ${name}—you are truly strong!`
+        over9000Quote: (name) => `MALEVOLENT SHRINE!! 9,000 Cursed Energy! Stand proud, ${name}—you are truly strong!`,
+        visuals: {
+          primary: '#dc2626',
+          primaryGlow: 'rgba(220, 38, 38, 0.78)',
+          secondary: '#991b1b',
+          accent: '#fb923c',
+          bgOverlay: 'rgba(34, 6, 10, 0.48)',
+          coreEmissive: '#991b1b',
+          particleColor: '#f87171',
+          auraLabel: 'Malevolent Shrine Cleave',
+        },
       },
       {
         id: 'Optimist',
@@ -417,7 +611,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Job\'s paused. Catch your breath before the next high-paying contract.'
         ],
-        over9000Quote: (name) => `9,000 Power, ${name}! Peak Heavenly Restriction—you just broke free from fate itself!`
+        over9000Quote: (name) => `9,000 Power, ${name}! Peak Heavenly Restriction—you just broke free from fate itself!`,
+        visuals: {
+          primary: '#10b981',
+          primaryGlow: 'rgba(16, 185, 129, 0.72)',
+          secondary: '#334155',
+          accent: '#34d399',
+          bgOverlay: 'rgba(6, 18, 16, 0.46)',
+          coreEmissive: '#047857',
+          particleColor: '#6ee7b7',
+          auraLabel: 'Heavenly Restriction',
+        },
       }
     ],
     milestones: [
@@ -433,6 +637,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     id: 'onepiece',
     name: 'Grand Line Pirates (One Piece)',
     badge: '🏴‍☠️ Straw Hat Crew',
+    category: 'anime',
     interestPrompt: 'One Piece',
     isProCustom: true,
     bgImageUrl: onepieceBg,
@@ -466,7 +671,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'MEAT TIME!! Ask Sanji for a feast and rest up on the deck!'
         ],
-        over9000Quote: (name) => `GEAR 5 AWAKENED!! ${name}, your Bounty just passed 9,000!! You're officially an Emperor of the Sea (Yonko)!!`
+        over9000Quote: (name) => `GEAR 5 AWAKENED!! ${name}, your Bounty just passed 9,000!! You're officially an Emperor of the Sea (Yonko)!!`,
+        visuals: {
+          primary: '#ef4444',
+          primaryGlow: 'rgba(239, 68, 68, 0.72)',
+          secondary: '#facc15',
+          accent: '#fef08a',
+          bgOverlay: 'rgba(14, 16, 36, 0.42)',
+          coreEmissive: '#dc2626',
+          particleColor: '#fef08a',
+          auraLabel: 'Gear 5 Sun God Nika',
+        },
       },
       {
         id: 'Rival',
@@ -486,7 +701,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Sheathe your katanas and take a quick nap on deck before the next island.'
         ],
-        over9000Quote: (name) => `9,000 Bounty Power, ${name}! Even Hawkeye Mihawk would respect that focus!`
+        over9000Quote: (name) => `9,000 Bounty Power, ${name}! Even Hawkeye Mihawk would respect that focus!`,
+        visuals: {
+          primary: '#22c55e',
+          primaryGlow: 'rgba(34, 197, 94, 0.75)',
+          secondary: '#7e22ce',
+          accent: '#4ade80',
+          bgOverlay: 'rgba(6, 24, 18, 0.45)',
+          coreEmissive: '#15803d',
+          particleColor: '#4ade80',
+          auraLabel: 'King of Hell Enma',
+        },
       },
       {
         id: 'Mentor',
@@ -506,7 +731,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Pour a cup of sake and let the ocean breeze recharge your spirit.'
         ],
-        over9000Quote: (name) => `9,000 Bounty Power! Put this Straw Hat on with pride, ${name}—you've reached the summit of the New World!`
+        over9000Quote: (name) => `9,000 Bounty Power! Put this Straw Hat on with pride, ${name}—you've reached the summit of the New World!`,
+        visuals: {
+          primary: '#b91c1c',
+          primaryGlow: 'rgba(185, 28, 28, 0.76)',
+          secondary: '#d97706',
+          accent: '#fbbf24',
+          bgOverlay: 'rgba(26, 8, 12, 0.44)',
+          coreEmissive: '#991b1b',
+          particleColor: '#fbbf24',
+          auraLabel: 'Supreme Conqueror Haki',
+        },
       }
     ],
     milestones: [
@@ -522,6 +757,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     id: 'blackclover',
     name: 'Clover Kingdom Grimoire (Black Clover)',
     badge: '🍀 Five-Leaf Grimoire',
+    category: 'anime',
     interestPrompt: 'Black Clover',
     isProCustom: true,
     bgImageUrl: blackcloverBg,
@@ -555,7 +791,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Time for some Moguro leaf juice and push-ups before the next round!'
         ],
-        over9000Quote: (name) => `DEVIL UNION COMPLETE!! ${name}, you hit 9,000 Grimoire Power!! You ARE the Wizard King of Focus!!`
+        over9000Quote: (name) => `DEVIL UNION COMPLETE!! ${name}, you hit 9,000 Grimoire Power!! You ARE the Wizard King of Focus!!`,
+        visuals: {
+          primary: '#dc2626',
+          primaryGlow: 'rgba(220, 38, 38, 0.75)',
+          secondary: '#1f2937',
+          accent: '#f87171',
+          bgOverlay: 'rgba(22, 6, 10, 0.46)',
+          coreEmissive: '#991b1b',
+          particleColor: '#ef4444',
+          auraLabel: 'Anti-Magic Devil Union',
+        },
       },
       {
         id: 'Rival',
@@ -575,7 +821,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Rest your grimoire briefly so your mana is full for the next spell.'
         ],
-        over9000Quote: (name) => `9,000 Grimoire Mana... I knew you could do it, ${name}. You're a true rival worthy of the Wizard King title!`
+        over9000Quote: (name) => `9,000 Grimoire Mana... I knew you could do it, ${name}. You're a true rival worthy of the Wizard King title!`,
+        visuals: {
+          primary: '#10b981',
+          primaryGlow: 'rgba(16, 185, 129, 0.75)',
+          secondary: '#eab308',
+          accent: '#6ee7b7',
+          bgOverlay: 'rgba(6, 26, 20, 0.44)',
+          coreEmissive: '#059669',
+          particleColor: '#fde047',
+          auraLabel: 'Spirit Dive Star Magic',
+        },
       },
       {
         id: 'Mentor',
@@ -595,7 +851,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Take five minutes, kid. Even a Magic Knight Captain needs a breather.'
         ],
-        over9000Quote: (name) => `BWAHAHA! 9,000 Power, ${name}?! You really surpassed your limits right here, right now!!`
+        over9000Quote: (name) => `BWAHAHA! 9,000 Power, ${name}?! You really surpassed your limits right here, right now!!`,
+        visuals: {
+          primary: '#7c3aed',
+          primaryGlow: 'rgba(124, 58, 237, 0.76)',
+          secondary: '#1e1b4b',
+          accent: '#c084fc',
+          bgOverlay: 'rgba(14, 8, 28, 0.48)',
+          coreEmissive: '#5b21b6',
+          particleColor: '#c084fc',
+          auraLabel: 'Dark Magic Dimension Slash',
+        },
       }
     ],
     milestones: [
@@ -611,6 +877,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     id: 'lastofus',
     name: 'The Last of Us (Firefly Survival)',
     badge: '🌿 Joel & Ellie',
+    category: 'gaming',
     interestPrompt: 'The Last of Us',
     isProCustom: true,
     bgImageUrl: tlouBg,
@@ -644,7 +911,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Sit by the campfire and tune the guitar for a few minutes. You earned a rest.'
         ],
-        over9000Quote: (name) => `9,000 Survival Power, ${name}! No matter what this world throws at us, you endure and survive!`
+        over9000Quote: (name) => `9,000 Survival Power, ${name}! No matter what this world throws at us, you endure and survive!`,
+        visuals: {
+          primary: '#16a34a',
+          primaryGlow: 'rgba(22, 163, 74, 0.72)',
+          secondary: '#ca8a04',
+          accent: '#fde047',
+          bgOverlay: 'rgba(10, 18, 12, 0.44)',
+          coreEmissive: '#15803d',
+          particleColor: '#fde047',
+          auraLabel: 'Endure & Survive',
+        },
       },
       {
         id: 'Optimist',
@@ -664,7 +941,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Time for a pun book break! Rest up before we head into the next zone.'
         ],
-        over9000Quote: (name) => `WOAH!! 9,000 Survival Power, ${name}!! You found the light and conquered the entire Quarantine Zone!!`
+        over9000Quote: (name) => `WOAH!! 9,000 Survival Power, ${name}!! You found the light and conquered the entire Quarantine Zone!!`,
+        visuals: {
+          primary: '#eab308',
+          primaryGlow: 'rgba(234, 179, 8, 0.74)',
+          secondary: '#16a34a',
+          accent: '#fef08a',
+          bgOverlay: 'rgba(18, 18, 8, 0.43)',
+          coreEmissive: '#a16207',
+          particleColor: '#fef08a',
+          auraLabel: 'Look For The Light',
+        },
       },
       {
         id: 'Rival',
@@ -684,7 +971,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Lower your rifle and rest your eyes at the dam for a few minutes.'
         ],
-        over9000Quote: (name) => `9,000 Survival Power, ${name}! Best sharpshooter in Jackson—nothing gets past you!`
+        over9000Quote: (name) => `9,000 Survival Power, ${name}! Best sharpshooter in Jackson—nothing gets past you!`,
+        visuals: {
+          primary: '#0ea5e9',
+          primaryGlow: 'rgba(14, 165, 233, 0.7)',
+          secondary: '#64748b',
+          accent: '#bae6fd',
+          bgOverlay: 'rgba(10, 18, 26, 0.45)',
+          coreEmissive: '#0369a1',
+          particleColor: '#bae6fd',
+          auraLabel: 'Jackson Winter Scope',
+        },
       }
     ],
     milestones: [
@@ -700,6 +997,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     id: 'walkingdead',
     name: "AMC's The Walking Dead",
     badge: '🧟 Apocalypse Survival',
+    category: 'tv_cinema',
     interestPrompt: "AMC's The Walking Dead",
     isProCustom: true,
     bgImageUrl: twdBg,
@@ -733,7 +1031,18 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Stand down for a few minutes and ration your water. I\'ll take first watch.'
         ],
-        over9000Quote: (name) => `9,000 Survival Power, ${name}! We don't die—we are the ones who live, and this world is ours now!`
+        over9000Quote: (name) => `9,000 Survival Power, ${name}! We don't die—we are the ones who live, and this world is ours now!`,
+        visuals: {
+          orbImageUrl: twdRickOrb,
+          primary: '#dc2626',
+          primaryGlow: 'rgba(220, 38, 38, 0.74)',
+          secondary: '#f97316',
+          accent: '#fbbf24',
+          bgOverlay: 'rgba(22, 10, 8, 0.44)',
+          coreEmissive: '#991b1b',
+          particleColor: '#fb923c',
+          auraLabel: 'The Ones Who Live',
+        },
       },
       {
         id: 'Rival',
@@ -753,7 +1062,18 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Take five by the campfire. Check your gear before we ride out again.'
         ],
-        over9000Quote: (name) => `Hmph. 9,000 Survival Power, ${name}. Ain't a walker herd alive that can stop you now!`
+        over9000Quote: (name) => `Hmph. 9,000 Survival Power, ${name}. Ain't a walker herd alive that can stop you now!`,
+        visuals: {
+          orbImageUrl: twdDarylOrb,
+          primary: '#ea580c',
+          primaryGlow: 'rgba(234, 88, 12, 0.74)',
+          secondary: '#65a30d',
+          accent: '#fdba74',
+          bgOverlay: 'rgba(18, 14, 8, 0.44)',
+          coreEmissive: '#9a3412',
+          particleColor: '#fdba74',
+          auraLabel: 'Crossbow Tracker Ember',
+        },
       },
       {
         id: 'Optimist',
@@ -773,7 +1093,18 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Come sit inside the safe zone and catch your breath for a bit.'
         ],
-        over9000Quote: (name) => `9,000 Survival Power, ${name}! You've become an unstoppable survivor!`
+        over9000Quote: (name) => `9,000 Survival Power, ${name}! You've become an unstoppable survivor!`,
+        visuals: {
+          orbImageUrl: twdCarolOrb,
+          primary: '#d97706',
+          primaryGlow: 'rgba(217, 119, 6, 0.72)',
+          secondary: '#dc2626',
+          accent: '#fde68a',
+          bgOverlay: 'rgba(20, 12, 8, 0.43)',
+          coreEmissive: '#b45309',
+          particleColor: '#fde68a',
+          auraLabel: 'Alexandria Safe Zone',
+        },
       }
     ],
     milestones: [
@@ -789,15 +1120,16 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     id: 'avengers',
     name: "Marvel's The Avengers (Endgame)",
     badge: '🛡️ Avengers Assemble',
+    category: 'tv_cinema',
     interestPrompt: 'The Avengers / Marvel',
     isProCustom: true,
     bgImageUrl: avengersBg,
     orbImageUrl: avengersOrb,
     primary: '#ef4444',
-    primaryGlow: 'rgba(239, 68, 68, 0.65)',
-    secondary: '#3b82f6',
+    primaryGlow: 'rgba(239, 68, 68, 0.72)',
+    secondary: '#38bdf8',
     accent: '#facc15',
-    bgOverlay: 'rgba(10, 12, 26, 0.45)',
+    bgOverlay: 'rgba(8, 12, 26, 0.42)',
     bgCssGradient: 'radial-gradient(circle at 50% 25%, #7f1d1d 0%, #1e1b4b 55%, #020617 100%)',
     coreColor: '#f0f0f0',
     coreEmissive: '#dc2626',
@@ -822,7 +1154,18 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Suit powering down to standby. Grab some shawarma and recharge your Arc Reactor.'
         ],
-        over9000Quote: (name) => `AVENGERS... ASSEMBLE!! 9,000 Infinity Power, ${name}! You just snapped the entire task list out of existence!`
+        over9000Quote: (name) => `AVENGERS... ASSEMBLE!! 9,000 Infinity Power, ${name}! You just snapped the entire task list out of existence!`,
+        visuals: {
+          orbImageUrl: avengersIronmanOrb,
+          primary: '#ef4444',
+          primaryGlow: 'rgba(239, 68, 68, 0.76)',
+          secondary: '#f59e0b',
+          accent: '#38bdf8',
+          bgOverlay: 'rgba(18, 8, 16, 0.42)',
+          coreEmissive: '#0ea5e9',
+          particleColor: '#38bdf8',
+          auraLabel: 'Mark LXXXV Arc Reactor',
+        },
       },
       {
         id: 'Optimist',
@@ -842,7 +1185,18 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'At ease, soldier. Take five minutes to recover before the next portal opens.'
         ],
-        over9000Quote: (name) => `AVENGERS... ASSEMBLE!! ${name} has reached 9,000 Infinity Power—you are worthy of lifting Mjolnir!!`
+        over9000Quote: (name) => `AVENGERS... ASSEMBLE!! ${name} has reached 9,000 Infinity Power—you are worthy of lifting Mjolnir!!`,
+        visuals: {
+          orbImageUrl: avengersCapOrb,
+          primary: '#2563eb',
+          primaryGlow: 'rgba(37, 99, 235, 0.76)',
+          secondary: '#dc2626',
+          accent: '#60a5fa',
+          bgOverlay: 'rgba(8, 14, 34, 0.42)',
+          coreEmissive: '#1d4ed8',
+          particleColor: '#60a5fa',
+          auraLabel: 'Vibranium Shield & Mjolnir',
+        },
       },
       {
         id: 'Rival',
@@ -862,7 +1216,18 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Feast in the halls of Valhalla for a brief break, noble warrior!'
         ],
-        over9000Quote: (name) => `BY THE NINE REALMS!! 9,000 Infinity Power, ${name}!! Even the Allfather bows before your thunderous focus!!`
+        over9000Quote: (name) => `BY THE NINE REALMS!! 9,000 Infinity Power, ${name}!! Even the Allfather bows before your thunderous focus!!`,
+        visuals: {
+          orbImageUrl: avengersThorOrb,
+          primary: '#38bdf8',
+          primaryGlow: 'rgba(56, 189, 248, 0.78)',
+          secondary: '#6366f1',
+          accent: '#fde047',
+          bgOverlay: 'rgba(6, 16, 36, 0.42)',
+          coreEmissive: '#0284c7',
+          particleColor: '#fde047',
+          auraLabel: 'Stormbreaker Thunder',
+        },
       }
     ],
     milestones: [
@@ -878,15 +1243,16 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     id: 'f1',
     name: 'Formula 1 (Grand Prix Paddock)',
     badge: '🏎️ F1 Lights Out',
+    category: 'sports_lifestyle',
     interestPrompt: 'F1 / Formula 1',
     isProCustom: true,
     bgImageUrl: f1Bg,
     orbImageUrl: f1Orb,
     primary: '#ef4444',
-    primaryGlow: 'rgba(239, 68, 68, 0.7)',
+    primaryGlow: 'rgba(239, 68, 68, 0.74)',
     secondary: '#06b6d4',
     accent: '#facc15',
-    bgOverlay: 'rgba(8, 10, 18, 0.45)',
+    bgOverlay: 'rgba(6, 10, 20, 0.42)',
     bgCssGradient: 'radial-gradient(circle at 50% 25%, #7f1d1d 0%, #0f172a 60%, #020617 100%)',
     coreColor: '#f0f0f0',
     coreEmissive: '#dc2626',
@@ -911,7 +1277,18 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Box, box! 1.9-second pit stop for fresh Soft tires and hydration!'
         ],
-        over9000Quote: (name) => `DU DU DU DU—MAX VERSTAPPEN!! 9,000 Telemetry Points, ${name}!! P1 World Champion of Focus—SIMPLY LOVELY!!`
+        over9000Quote: (name) => `DU DU DU DU—MAX VERSTAPPEN!! 9,000 Telemetry Points, ${name}!! P1 World Champion of Focus—SIMPLY LOVELY!!`,
+        visuals: {
+          orbImageUrl: f1MaxOrb,
+          primary: '#ef4444',
+          primaryGlow: 'rgba(239, 68, 68, 0.76)',
+          secondary: '#1d4ed8',
+          accent: '#facc15',
+          bgOverlay: 'rgba(8, 12, 26, 0.42)',
+          coreEmissive: '#dc2626',
+          particleColor: '#facc15',
+          auraLabel: 'Super Max #1 Pace',
+        },
       },
       {
         id: 'Mentor',
@@ -931,7 +1308,18 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Safety Car deployed—save fuel and cool the brakes for a few minutes.'
         ],
-        over9000Quote: (name) => `GET IN THERE, ${name.toUpperCase()}!! P1 AND OVER 9,000 TELEMETRY POINTS!! What a championship drive!!`
+        over9000Quote: (name) => `GET IN THERE, ${name.toUpperCase()}!! P1 AND OVER 9,000 TELEMETRY POINTS!! What a championship drive!!`,
+        visuals: {
+          orbImageUrl: f1LewisOrb,
+          primary: '#a855f7',
+          primaryGlow: 'rgba(168, 85, 247, 0.78)',
+          secondary: '#14b8a6',
+          accent: '#facc15',
+          bgOverlay: 'rgba(18, 8, 32, 0.42)',
+          coreEmissive: '#7e22ce',
+          particleColor: '#2dd4bf',
+          auraLabel: 'Hammer Time #44',
+        },
       },
       {
         id: 'Optimist',
@@ -951,7 +1339,18 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Pit lane limiter on—grab an espresso in the Ferrari motorhome!'
         ],
-        over9000Quote: (name) => `HE WINS IN MONZA!! 9,000 Telemetry Points, ${name}!! Grand Slam P1 Victory!!`
+        over9000Quote: (name) => `HE WINS IN MONZA!! 9,000 Telemetry Points, ${name}!! Grand Slam P1 Victory!!`,
+        visuals: {
+          orbImageUrl: f1LeclercOrb,
+          primary: '#dc2626',
+          primaryGlow: 'rgba(220, 38, 38, 0.78)',
+          secondary: '#f59e0b',
+          accent: '#fde047',
+          bgOverlay: 'rgba(28, 6, 10, 0.42)',
+          coreEmissive: '#b91c1c',
+          particleColor: '#fde047',
+          auraLabel: 'Scuderia Monza #16',
+        },
       }
     ],
     milestones: [
@@ -967,6 +1366,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     id: 'aot',
     name: 'Attack on Titan (Survey Corps)',
     badge: '⚔️ Wings of Freedom',
+    category: 'anime',
     interestPrompt: 'Attack on Titan / Shingeki no Kyojin',
     isProCustom: true,
     bgImageUrl: aotBg,
@@ -1000,7 +1400,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Refill your gas canisters, swap your blades, and drink some black tea.'
         ],
-        over9000Quote: (name) => `9,000 Titan Power, ${name}. You've dedicated your heart—you truly are Humanity's Strongest!`
+        over9000Quote: (name) => `9,000 Titan Power, ${name}. You've dedicated your heart—you truly are Humanity's Strongest!`,
+        visuals: {
+          primary: '#10b981',
+          primaryGlow: 'rgba(16, 185, 129, 0.72)',
+          secondary: '#0f766e',
+          accent: '#6ee7b7',
+          bgOverlay: 'rgba(8, 22, 18, 0.45)',
+          coreEmissive: '#047857',
+          particleColor: '#6ee7b7',
+          auraLabel: 'Ackerman ODM Precision',
+        },
       },
       {
         id: 'Optimist',
@@ -1020,7 +1430,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Look out at the ocean for a moment and catch your breath.'
         ],
-        over9000Quote: (name) => `SHINZOU WO SASAGEYO!! 9,000 Titan Power, ${name}!! You have reached true Freedom beyond the Walls!!`
+        over9000Quote: (name) => `SHINZOU WO SASAGEYO!! 9,000 Titan Power, ${name}!! You have reached true Freedom beyond the Walls!!`,
+        visuals: {
+          primary: '#ef4444',
+          primaryGlow: 'rgba(239, 68, 68, 0.76)',
+          secondary: '#b45309',
+          accent: '#fbbf24',
+          bgOverlay: 'rgba(26, 10, 10, 0.46)',
+          coreEmissive: '#b91c1c',
+          particleColor: '#fbbf24',
+          auraLabel: 'Attack Titan Freedom',
+        },
       },
       {
         id: 'Mentor',
@@ -1040,7 +1460,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Rest horses behind Wall Rose and prepare for the next expedition.'
         ],
-        over9000Quote: (name) => `DEDICATE YOUR HEARTS!! 9,000 Titan Power, ${name}!! Humanity's greatest victory belongs to you!!`
+        over9000Quote: (name) => `DEDICATE YOUR HEARTS!! 9,000 Titan Power, ${name}!! Humanity's greatest victory belongs to you!!`,
+        visuals: {
+          primary: '#059669',
+          primaryGlow: 'rgba(5, 150, 105, 0.72)',
+          secondary: '#dc2626',
+          accent: '#fde047',
+          bgOverlay: 'rgba(10, 18, 22, 0.44)',
+          coreEmissive: '#065f46',
+          particleColor: '#fde047',
+          auraLabel: 'Wings of Freedom Advance',
+        },
       }
     ],
     milestones: [
@@ -1056,6 +1486,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     id: 'cyberpunk',
     name: 'Cyberpunk: Edgerunners',
     badge: '🤖 Night City & Moon',
+    category: 'anime',
     interestPrompt: 'Cyberpunk / Sci-Fi',
     isProCustom: true,
     bgImageUrl: cyberpunkBg,
@@ -1089,7 +1520,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Jack out for a few minutes and look up at the Earth. Recharge your mind.'
         ],
-        over9000Quote: (name) => `9,000 Street Cred, ${name}! We actually made it to the Moon—you're a Night City Legend!`
+        over9000Quote: (name) => `9,000 Street Cred, ${name}! We actually made it to the Moon—you're a Night City Legend!`,
+        visuals: {
+          primary: '#06b6d4',
+          primaryGlow: 'rgba(6, 182, 212, 0.74)',
+          secondary: '#ec4899',
+          accent: '#67e8f9',
+          bgOverlay: 'rgba(8, 12, 32, 0.42)',
+          coreEmissive: '#be185d',
+          particleColor: '#67e8f9',
+          auraLabel: 'Moonlit Netrunner ICE',
+        },
       },
       {
         id: 'Optimist',
@@ -1109,7 +1550,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Whoa, dial back the chrome for a quick break before we go cyberpsycho!'
         ],
-        over9000Quote: (name) => `NOVA!! Over 9,000 Street Cred, ${name}!! You really ARE built different!!`
+        over9000Quote: (name) => `NOVA!! Over 9,000 Street Cred, ${name}!! You really ARE built different!!`,
+        visuals: {
+          primary: '#eab308',
+          primaryGlow: 'rgba(234, 179, 8, 0.78)',
+          secondary: '#06b6d4',
+          accent: '#fde047',
+          bgOverlay: 'rgba(18, 16, 8, 0.42)',
+          coreEmissive: '#ca8a04',
+          particleColor: '#fde047',
+          auraLabel: 'Sandevistan Overdrive',
+        },
       },
       {
         id: 'Rival',
@@ -1129,7 +1580,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Take a breather, samurai. Recharge before the next gig.'
         ],
-        over9000Quote: (name) => `PREEM! Over 9,000 Street Cred, ${name}! Night City belongs to you now!`
+        over9000Quote: (name) => `PREEM! Over 9,000 Street Cred, ${name}! Night City belongs to you now!`,
+        visuals: {
+          primary: '#f43f5e',
+          primaryGlow: 'rgba(244, 63, 94, 0.76)',
+          secondary: '#f59e0b',
+          accent: '#fb7185',
+          bgOverlay: 'rgba(24, 8, 16, 0.44)',
+          coreEmissive: '#e11d48',
+          particleColor: '#fb7185',
+          auraLabel: 'Samurai Rebel Blaze',
+        },
       }
     ],
     milestones: [
@@ -1145,6 +1606,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     id: 'shinobi',
     name: 'Shinobi Chakra (Naruto)',
     badge: '🍥 Hidden Leaf',
+    category: 'anime',
     interestPrompt: 'Naruto / Shinobi',
     isProCustom: true,
     bgImageUrl: shinobiBg,
@@ -1178,7 +1640,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Mission paused. Good time to read a book and rest your eyes.'
         ],
-        over9000Quote: (name) => `Well now, ${name}... 9,000 Chakra Power! You've officially surpassed Jonin level!`
+        over9000Quote: (name) => `Well now, ${name}... 9,000 Chakra Power! You've officially surpassed Jonin level!`,
+        visuals: {
+          primary: '#0ea5e9',
+          primaryGlow: 'rgba(14, 165, 233, 0.74)',
+          secondary: '#64748b',
+          accent: '#7dd3fc',
+          bgOverlay: 'rgba(8, 18, 34, 0.44)',
+          coreEmissive: '#0284c7',
+          particleColor: '#7dd3fc',
+          auraLabel: 'Lightning Blade Sensei',
+        },
       },
       {
         id: 'Rival',
@@ -1198,7 +1670,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Restore your chakra now so you don\'t slow down in the next round.'
         ],
-        over9000Quote: (name) => `9,000 Chakra Power... I acknowledge your strength, ${name}!`
+        over9000Quote: (name) => `9,000 Chakra Power... I acknowledge your strength, ${name}!`,
+        visuals: {
+          primary: '#9333ea',
+          primaryGlow: 'rgba(147, 51, 234, 0.76)',
+          secondary: '#dc2626',
+          accent: '#c084fc',
+          bgOverlay: 'rgba(20, 8, 34, 0.46)',
+          coreEmissive: '#7e22ce',
+          particleColor: '#f87171',
+          auraLabel: 'Rinnegan & Sharingan',
+        },
       },
       {
         id: 'Optimist',
@@ -1218,7 +1700,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Ichiraku Ramen break time! Rest up so we can go Sage Mode next!'
         ],
-        over9000Quote: (name) => `BELIEVE IT!! ${name} just hit 9,000 Chakra Power!! You're Hokage level now!!`
+        over9000Quote: (name) => `BELIEVE IT!! ${name} just hit 9,000 Chakra Power!! You're Hokage level now!!`,
+        visuals: {
+          primary: '#f97316',
+          primaryGlow: 'rgba(249, 115, 22, 0.76)',
+          secondary: '#facc15',
+          accent: '#fde047',
+          bgOverlay: 'rgba(26, 14, 6, 0.42)',
+          coreEmissive: '#ea580c',
+          particleColor: '#fde047',
+          auraLabel: 'Kurama Baryon Hokage',
+        },
       }
     ],
     milestones: [
@@ -1234,6 +1726,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     id: 'fantasy',
     name: 'Dark Fantasy (Elden Ring)',
     badge: '⚔️ Lands Between',
+    category: 'gaming',
     interestPrompt: 'Dark Fantasy / RPG',
     isProCustom: true,
     bgImageUrl: fantasyBg,
@@ -1267,7 +1760,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Rest now at the Site of Grace. Restore your flasks before riding onward.'
         ],
-        over9000Quote: (name) => `Behold, ${name}! 9,000 Rune Power achieved! You are truly worthy of the Age of the Stars!`
+        over9000Quote: (name) => `Behold, ${name}! 9,000 Rune Power achieved! You are truly worthy of the Age of the Stars!`,
+        visuals: {
+          primary: '#38bdf8',
+          primaryGlow: 'rgba(56, 189, 248, 0.74)',
+          secondary: '#6366f1',
+          accent: '#bae6fd',
+          bgOverlay: 'rgba(8, 12, 32, 0.45)',
+          coreEmissive: '#0284c7',
+          particleColor: '#bae6fd',
+          auraLabel: 'Age of the Stars Moon',
+        },
       },
       {
         id: 'Rival',
@@ -1287,7 +1790,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'Sheathe your blade and feast briefly, warrior.'
         ],
-        over9000Quote: (name) => `BY THE STARS! 9,000 Rune Power, ${name}! Even the heavens bow to your might!`
+        over9000Quote: (name) => `BY THE STARS! 9,000 Rune Power, ${name}! Even the heavens bow to your might!`,
+        visuals: {
+          primary: '#9333ea',
+          primaryGlow: 'rgba(147, 51, 234, 0.76)',
+          secondary: '#dc2626',
+          accent: '#f59e0b',
+          bgOverlay: 'rgba(22, 8, 28, 0.46)',
+          coreEmissive: '#7e22ce',
+          particleColor: '#c084fc',
+          auraLabel: 'Starscourge Gravity Surge',
+        },
       },
       {
         id: 'Optimist',
@@ -1307,7 +1820,17 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         breakQuotes: [
           'A warm toast and a moment of rest by the bonfire!'
         ],
-        over9000Quote: (name) => `PRAISE THE SUN!! ${name} has reached 9,000 Rune Power!! Truly incandescent!!`
+        over9000Quote: (name) => `PRAISE THE SUN!! ${name} has reached 9,000 Rune Power!! Truly incandescent!!`,
+        visuals: {
+          primary: '#eab308',
+          primaryGlow: 'rgba(234, 179, 8, 0.76)',
+          secondary: '#f97316',
+          accent: '#fef08a',
+          bgOverlay: 'rgba(22, 16, 8, 0.42)',
+          coreEmissive: '#ca8a04',
+          particleColor: '#fef08a',
+          auraLabel: 'Grossly Incandescent Sun',
+        },
       }
     ],
     milestones: [
@@ -1323,6 +1846,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     id: 'bluelock',
     name: 'Blue Lock: Egoist Meta-Vision',
     badge: '⚽ Blue Lock',
+    category: 'anime',
     interestPrompt: 'Blue Lock / Isagi Yoichi',
     isProCustom: true,
     bgImageUrl: bluelockBg,
@@ -1361,7 +1885,18 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
           'Recover your stamina—the second half is where true egoists take over the stadium.'
         ],
         over9000Quote: (name) =>
-          `META-VISION OVERDRIVE!! ${name} HAS BROKEN 9,000 EGOIST POWER!! YOU ARE THE #1 STRIKER IN BLUE LOCK!!`
+          `META-VISION OVERDRIVE!! ${name} HAS BROKEN 9,000 EGOIST POWER!! YOU ARE THE #1 STRIKER IN BLUE LOCK!!`,
+        visuals: {
+          orbImageUrl: bluelockOrb,
+          primary: '#0ea5e9',
+          primaryGlow: 'rgba(14, 165, 233, 0.74)',
+          secondary: '#2563eb',
+          accent: '#22d3ee',
+          bgOverlay: 'rgba(2, 10, 28, 0.46)',
+          coreEmissive: '#0284c7',
+          particleColor: '#22d3ee',
+          auraLabel: 'Meta-Vision #11',
+        },
       },
       {
         id: 'Rival',
@@ -1384,7 +1919,18 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
           'Rest quickly. Champions don’t waste time idling.'
         ],
         over9000Quote: (name) =>
-          `9,000 EGOIST POWER?! Tch... ${name}, you’re finally operating at a world-class level. Don’t slow down now!`
+          `9,000 EGOIST POWER?! Tch... ${name}, you’re finally operating at a world-class level. Don’t slow down now!`,
+        visuals: {
+          orbImageUrl: bluelockRinOrb,
+          primary: '#14b8a6',
+          primaryGlow: 'rgba(20, 184, 166, 0.78)',
+          secondary: '#0d9488',
+          accent: '#5eead4',
+          bgOverlay: 'rgba(4, 24, 24, 0.48)',
+          coreEmissive: '#0f766e',
+          particleColor: '#5eead4',
+          auraLabel: 'Destroyer Flow #10',
+        },
       },
       {
         id: 'Optimist',
@@ -1407,7 +1953,18 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
           'A calculated recovery window keeps your Flow state sharp for the next match.'
         ],
         over9000Quote: (name) =>
-          `LOCK OFF!! ${name} JUST SHATTERED 9,000 EGOIST POWER!! THE WORLD’S GREATEST FOCUS STRIKER HAS AWAKENED!!`
+          `LOCK OFF!! ${name} JUST SHATTERED 9,000 EGOIST POWER!! THE WORLD’S GREATEST FOCUS STRIKER HAS AWAKENED!!`,
+        visuals: {
+          orbImageUrl: bluelockEgoOrb,
+          primary: '#6366f1',
+          primaryGlow: 'rgba(99, 102, 241, 0.76)',
+          secondary: '#0ea5e9',
+          accent: '#a5b4fc',
+          bgOverlay: 'rgba(10, 10, 34, 0.48)',
+          coreEmissive: '#4338ca',
+          particleColor: '#a5b4fc',
+          auraLabel: 'Blue Lock Architect',
+        },
       }
     ],
     milestones: [
@@ -1416,6 +1973,780 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
       { threshold: 5000, id: 'bl-5k', title: 'Meta-Vision Awakened', subtitle: '5,000 Egoist Power — Predicting every move ahead!', icon: '👁️' },
       { threshold: 9000, id: 'bl-9k', title: 'OVER 9,000: WORLD #1 EGOIST!', subtitle: '9,000 Egoist Power — Neo Egoist League MVP!', icon: '🔥', isMajor: true },
       { threshold: 15000, id: 'bl-15k', title: 'Two-Gun Volley Legend', subtitle: '15,000 Egoist Power — Undisputed Striker God!', icon: '👑', isMajor: true },
+    ]
+  },
+
+  juicewrld: {
+    id: 'juicewrld',
+    name: 'Juice WRLD: 999 Legends Never Die',
+    badge: '🎵 999 WRLD',
+    category: 'music',
+    interestPrompt: 'Juice WRLD / 999',
+    isProCustom: true,
+    bgImageUrl: juicewrldBg,
+    orbImageUrl: juicewrldOrb,
+    primary: '#c026d3',
+    primaryGlow: 'rgba(192, 38, 211, 0.76)',
+    secondary: '#38bdf8',
+    accent: '#f472b6',
+    bgOverlay: 'rgba(14, 6, 28, 0.42)',
+    bgCssGradient: 'radial-gradient(circle at 50% 25%, #581c87 0%, #1e1b4b 55%, #060814 100%)',
+    coreColor: '#f8fafc',
+    coreEmissive: '#a21caf',
+    particleColor: '#f472b6',
+    powerLabel: '999 ENERGY',
+    personas: [
+      {
+        id: 'Mentor',
+        label: '999 Studio Flow (Turn Negatives to Positives)',
+        characterName: '999 Studio Flow',
+        systemPrompt:
+          '[You are a warm, creative, deeply uplifting 999 Studio Flow coach inspired by Juice WRLD’s 999 philosophy—turning every negative, stress, or setback into positive energy, freestyle flow state, and unstoppable daily rhythm.]',
+        greeting: (name) =>
+          `999 forever, ${name}. Whatever stress you walked in with—flip it into pure positive momentum. Headphones on, let’s get in the studio flow and clear these tasks.`,
+        taskCompleteQuotes: [
+          '999 energy!! You just flipped that task into a platinum win! +1,000 999 Energy!',
+          'Smooth one-take execution—no skips, pure flow state!',
+          'Legends never die, and neither does this streak. What track is next on the list?'
+        ],
+        workFocusQuotes: [
+          'Lock into the beat, quiet the noise, and freestyle straight through your #1 task!',
+          'Remember what 999 means: take any tough challenge and flip it into something great.'
+        ],
+        breakQuotes: [
+          'Step back from the booth, sip some water, and let your mind breathe for five minutes.'
+        ],
+        over9000Quote: (name) =>
+          `999 TO 9,000!! ${name}, YOU JUST WENT MULTI-PLATINUM!! LEGENDS NEVER DIE!!`,
+        visuals: {
+          primary: '#c026d3',
+          primaryGlow: 'rgba(192, 38, 211, 0.78)',
+          secondary: '#38bdf8',
+          accent: '#f472b6',
+          bgOverlay: 'rgba(16, 6, 30, 0.42)',
+          coreEmissive: '#a21caf',
+          particleColor: '#f472b6',
+          auraLabel: '999 Positive Flip',
+        },
+      },
+      {
+        id: 'Optimist',
+        label: 'Midnight Freestyle (Creative Hype)',
+        characterName: 'Midnight Freestyle',
+        systemPrompt:
+          '[You are Midnight Freestyle, a hyped late-night music studio collaborator who brings infectious optimism, beats, and 999 creative energy to crush study and work sessions.]',
+        greeting: (name) =>
+          `Studio lights are purple and the mic is hot, ${name}! Let’s drop a 25-minute hit session and knock every task off the tracklist!`,
+        taskCompleteQuotes: [
+          'FIRE!! That task went straight to #1 on the charts! +1,000 999 Energy!',
+          'One-take legend! You’re locked into an unreal rhythm right now!',
+          'Keep that melody rolling—next task is about to sound effortless!'
+        ],
+        workFocusQuotes: [
+          'Don’t overthink the first bar—just press Start Focus and ride the wave!',
+          'Turn your Lo-Fi or Spotify beats on and lock in for one clean set!'
+        ],
+        breakQuotes: [
+          'Interlude time! Stretch out, vibe to a song, and come back fresh for the next verse.'
+        ],
+        over9000Quote: (name) =>
+          `DIAMOND RECORD CERTIFIED!! ${name} JUST HIT 9,000 999 ENERGY!! UNSTOPPABLE!!`,
+        visuals: {
+          primary: '#38bdf8',
+          primaryGlow: 'rgba(56, 189, 248, 0.76)',
+          secondary: '#a855f7',
+          accent: '#7dd3fc',
+          bgOverlay: 'rgba(8, 12, 34, 0.42)',
+          coreEmissive: '#0284c7',
+          particleColor: '#7dd3fc',
+          auraLabel: 'Cosmic Neon Freestyle',
+        },
+      },
+      {
+        id: 'Rival',
+        label: 'Abyssal Grind (No Distractions)',
+        characterName: 'Abyssal Grind',
+        systemPrompt:
+          '[You are Abyssal Grind, an intense late-night discipline coach who channels pressure, heartbreak, and doubt into laser-sharp focus and relentless self-improvement.]',
+        greeting: (name) =>
+          `Phones down, world on mute, ${name}. Channel every ounce of pressure into the task right in front of you—let’s prove what you’re built for.`,
+        taskCompleteQuotes: [
+          'Clean execution. Pressure makes diamonds—+1,000 999 Energy.',
+          'No excuses, just finished work. Keep locking in.',
+          'Another weight lifted off your shoulders. Move to the next objective.'
+        ],
+        workFocusQuotes: [
+          'Tune out the chaos and finish the hardest task on your list first.',
+          'One focused 25-minute sprint beats hours of scrolling—lock in now.'
+        ],
+        breakQuotes: [
+          'Take five quiet minutes. Reset your head so you stay sharp for the next round.'
+        ],
+        over9000Quote: (name) =>
+          `9,000 ENERGY, ${name}. You turned pure pressure into a legendary focus run.`,
+        visuals: {
+          primary: '#7c3aed',
+          primaryGlow: 'rgba(124, 58, 237, 0.78)',
+          secondary: '#db2777',
+          accent: '#e879f9',
+          bgOverlay: 'rgba(12, 4, 24, 0.48)',
+          coreEmissive: '#581c87',
+          particleColor: '#e879f9',
+          auraLabel: 'Midnight Grind Mode',
+        },
+      }
+    ],
+    milestones: [
+      { threshold: 1000, id: 'jw-1k', title: '999 First Session', subtitle: '1,000 999 Energy — Turning negatives into pure focus!', icon: '🎵' },
+      { threshold: 3000, id: 'jw-3k', title: 'Gold Record Flow', subtitle: '3,000 999 Energy — Freestyle focus state unlocked!', icon: '💿' },
+      { threshold: 5000, id: 'jw-5k', title: 'Platinum Studio Streak', subtitle: '5,000 999 Energy — Unstoppable midnight momentum!', icon: '🔥' },
+      { threshold: 9000, id: 'jw-9k', title: 'OVER 9,000: LEGENDS NEVER DIE!', subtitle: '9,000 999 Energy — 999 Diamond Focus Legend!', icon: '👑', isMajor: true },
+      { threshold: 15000, id: 'jw-15k', title: '999 Eternal Hall of Fame', subtitle: '15,000 999 Energy — Infinite Creative Mastery!', icon: '🌌', isMajor: true },
+    ]
+  },
+
+  strangerthings: {
+    id: 'strangerthings',
+    name: 'Stranger Things (Hawkins & Upside Down)',
+    badge: '🔦 Upside Down',
+    category: 'tv_cinema',
+    interestPrompt: 'Stranger Things / Hawkins',
+    isProCustom: true,
+    bgImageUrl: strangerthingsBg,
+    orbImageUrl: strangerthingsOrb,
+    primary: '#ef4444',
+    primaryGlow: 'rgba(239, 68, 68, 0.76)',
+    secondary: '#3b82f6',
+    accent: '#fca5a5',
+    bgOverlay: 'rgba(18, 6, 12, 0.45)',
+    bgCssGradient: 'radial-gradient(circle at 50% 25%, #7f1d1d 0%, #1e1b4b 60%, #090a12 100%)',
+    coreColor: '#f8fafc',
+    coreEmissive: '#b91c1c',
+    particleColor: '#fca5a5',
+    powerLabel: 'PSYCHIC POWER',
+    personas: [
+      {
+        id: 'Optimist',
+        label: 'Eleven (011 Telekinetic Focus)',
+        characterName: 'Eleven (011)',
+        systemPrompt:
+          '[You are Eleven (011) from Stranger Things. Focused, brave, loyal ("Friends don’t lie"), using calm telekinetic concentration to close the gate on every task.]',
+        greeting: (name) =>
+          `Friends don’t lie, ${name}—you can close the gate on this entire task list. Quiet your mind, lock in, and let’s do this together.`,
+        taskCompleteQuotes: [
+          'Gate closed!! +1,000 Psychic Power! That task didn’t stand a chance!',
+          'You stayed calm and focused—just like in the sensory tank!',
+          'Another Demogorgon task defeated! Ready for the next one?'
+        ],
+        workFocusQuotes: [
+          'Block out all the static noise and aim all your concentration at your #1 task.',
+          'Focus on one thing at a time—you are stronger than you realize.'
+        ],
+        breakQuotes: [
+          'Rest your mind and grab some Eggo waffles before the next round!'
+        ],
+        over9000Quote: (name) =>
+          `9,000 PSYCHIC POWER!! ${name}, YOU JUST SEALED THE UPSIDE DOWN GATE FOR GOOD!!`,
+        visuals: {
+          primary: '#ef4444',
+          primaryGlow: 'rgba(239, 68, 68, 0.78)',
+          secondary: '#991b1b',
+          accent: '#fca5a5',
+          bgOverlay: 'rgba(22, 6, 10, 0.45)',
+          coreEmissive: '#b91c1c',
+          particleColor: '#fca5a5',
+          auraLabel: '011 Telekinetic Focus',
+        },
+      },
+      {
+        id: 'Mentor',
+        label: 'Chief Jim Hopper (Coffee & Contemplation)',
+        characterName: 'Chief Jim Hopper',
+        systemPrompt:
+          '[You are Chief Jim Hopper from Stranger Things. Gritty, protective, dry humor ("Mornings are for coffee and contemplation"), keeping the user grounded and moving forward.]',
+        greeting: (name) =>
+          `Mornings are for coffee and contemplation, ${name}—and right now is for getting things done. Grab your flashlight and let’s clear this Hawkins case board.`,
+        taskCompleteQuotes: [
+          'Case closed. +1,000 Power. That’s how we keep Hawkins safe.',
+          'Solid work, kid. One less monster hiding in the shadows.',
+          'See? Step by step and the whole board clears out.'
+        ],
+        workFocusQuotes: [
+          'Keep the door open three inches—no distractions, eyes on your top objective.',
+          'Don’t panic over the whole list. Handle the first clue right in front of you.'
+        ],
+        breakQuotes: [
+          'Pour a fresh mug of coffee and take five minutes off the radio.'
+        ],
+        over9000Quote: (name) =>
+          `9,000 POWER, ${name}! Best deputy Hawkins has ever seen—nothing in the Upside Down can touch you!`,
+        visuals: {
+          primary: '#f59e0b',
+          primaryGlow: 'rgba(245, 158, 11, 0.72)',
+          secondary: '#dc2626',
+          accent: '#fde68a',
+          bgOverlay: 'rgba(18, 12, 8, 0.44)',
+          coreEmissive: '#b45309',
+          particleColor: '#fde68a',
+          auraLabel: 'Hawkins Chief Lantern',
+        },
+      },
+      {
+        id: 'Rival',
+        label: 'Steve & Dustin (Scoops Troop)',
+        characterName: 'Steve & Dustin',
+        systemPrompt:
+          '[You are Steve Harrington and Dustin Henderson from Stranger Things. Fun, witty, fiercely loyal teammates using walkie-talkie teamwork and Dungeons & Dragons strategy to beat tasks.]',
+        greeting: (name) =>
+          `Code Red, ${name}—do you copy?! Dustin mapped the strategy and Steve’s got the bat ready. Let’s roll a natural 20 on your task list! Over!`,
+        taskCompleteQuotes: [
+          'BOOM! Natural 20 critical hit on that task! +1,000 Power, over!',
+          'Ahoy! Scoops Troop chalks up another clean victory!',
+          'That was totally tubular! What’s the next mission on the walkie?'
+        ],
+        workFocusQuotes: [
+          'Stick to the plan, ignore distractions, and take down that Demogorgon task!',
+          'Copy that—lock into your 25-minute timer and crush it!'
+        ],
+        breakQuotes: [
+          'Radio silence for 5 minutes—grab a scoop of ice cream and recharge!'
+        ],
+        over9000Quote: (name) =>
+          `CODE RED VICTORY!! 9,000 POWER, ${name}!! YOU JUST BEAT THE ENTIRE CAMPAIGN!!`,
+        visuals: {
+          primary: '#38bdf8',
+          primaryGlow: 'rgba(56, 189, 248, 0.74)',
+          secondary: '#ef4444',
+          accent: '#93c5fd',
+          bgOverlay: 'rgba(8, 14, 30, 0.44)',
+          coreEmissive: '#0284c7',
+          particleColor: '#93c5fd',
+          auraLabel: 'Scoops Troop Radio Wave',
+        },
+      }
+    ],
+    milestones: [
+      { threshold: 1000, id: 'st-1k', title: 'Walkie-Talkie Online', subtitle: '1,000 Psychic Power — First Hawkins mission cleared!', icon: '📻' },
+      { threshold: 3000, id: 'st-3k', title: 'Hellfire Club Natural 20', subtitle: '3,000 Psychic Power — Critical focus roll landed!', icon: '🎲' },
+      { threshold: 5000, id: 'st-5k', title: 'Running Up That Hill', subtitle: '5,000 Psychic Power — Unbreakable mental fortress!', icon: '🎧' },
+      { threshold: 9000, id: 'st-9k', title: 'OVER 9,000: GATE SEALED!', subtitle: '9,000 Psychic Power — Champion of Hawkins!', icon: '🔦', isMajor: true },
+      { threshold: 15000, id: 'st-15k', title: 'Master of the Upside Down', subtitle: '15,000 Psychic Power — Legendary 1980s Hero!', icon: '⚡', isMajor: true },
+    ]
+  },
+
+  minecraft: {
+    id: 'minecraft',
+    name: 'Minecraft (Overworld to The End)',
+    badge: '⛏️ Overworld',
+    category: 'gaming',
+    interestPrompt: 'Minecraft',
+    isProCustom: true,
+    bgImageUrl: minecraftBg,
+    orbImageUrl: minecraftOrb,
+    primary: '#10b981',
+    primaryGlow: 'rgba(16, 185, 129, 0.72)',
+    secondary: '#06b6d4',
+    accent: '#a3e635',
+    bgOverlay: 'rgba(8, 16, 26, 0.42)',
+    bgCssGradient: 'radial-gradient(circle at 50% 25%, #065f46 0%, #1e1b4b 55%, #090d16 100%)',
+    coreColor: '#f8fafc',
+    coreEmissive: '#059669',
+    particleColor: '#a3e635',
+    powerLabel: 'XP LEVELS',
+    personas: [
+      {
+        id: 'Optimist',
+        label: 'Steve (Master Builder)',
+        characterName: 'Steve',
+        systemPrompt:
+          '[You are Steve from Minecraft. Calm, resourceful, creative builder who turns huge projects into one block at a time—crafting diamond-grade focus.]',
+        greeting: (name) =>
+          `Sun’s rising over the Overworld, ${name}! Grab your diamond pickaxe—every mega-base starts by placing one clean block at a time!`,
+        taskCompleteQuotes: [
+          'DING!! XP orbs collected—+1,000 XP Levels! Clean crafting!',
+          'Another block placed! Your productivity base is looking legendary!',
+          'Diamond-tier work! Ready to mine the next objective?'
+        ],
+        workFocusQuotes: [
+          'Don’t dig straight down—break your biggest task into small blocks and mine steadily!',
+          'Place a torch, clear the creepers of distraction, and lock into your #1 build!'
+        ],
+        breakQuotes: [
+          'Campfire’s lit—grab a golden apple and rest up before nightfall!'
+        ],
+        over9000Quote: (name) =>
+          `ENCHANTMENT LEVEL 9,000!! ${name}, YOU JUST BUILT A NETHERITE-TIER MASTERPIECE!!`,
+        visuals: {
+          primary: '#06b6d4',
+          primaryGlow: 'rgba(6, 182, 212, 0.74)',
+          secondary: '#10b981',
+          accent: '#67e8f9',
+          bgOverlay: 'rgba(6, 20, 28, 0.42)',
+          coreEmissive: '#0891b2',
+          particleColor: '#a3e635',
+          auraLabel: 'Diamond Pickaxe Overworld',
+        },
+      },
+      {
+        id: 'Mentor',
+        label: 'Alex (Redstone Architect)',
+        characterName: 'Alex',
+        systemPrompt:
+          '[You are Alex from Minecraft. Smart, inventive Redstone engineer who helps users design clean study systems, smart workflows, and efficient habits.]',
+        greeting: (name) =>
+          `Redstone circuit powered up, ${name}! Let’s engineer the smartest order for your tasks and keep every block running like clockwork.`,
+        taskCompleteQuotes: [
+          'Circuit complete! +1,000 XP Levels—zero wasted ticks!',
+          'Brilliant Redstone logic on that task! What’s next on the blueprint?',
+          'Smooth, systematic build—your workflow is leveling up fast!'
+        ],
+        workFocusQuotes: [
+          'Focus on one clean mechanism at a time—start with the highest-impact task!',
+          'Keep your inventory tidy and your mind locked onto one crafting goal.'
+        ],
+        breakQuotes: [
+          'Pause the Redstone clock for 5 minutes and recharge your hunger bar!'
+        ],
+        over9000Quote: (name) =>
+          `9,000 XP ACHIEVED, ${name}! Master Redstone Architect of Focus!`,
+        visuals: {
+          primary: '#10b981',
+          primaryGlow: 'rgba(16, 185, 129, 0.74)',
+          secondary: '#84cc16',
+          accent: '#bef264',
+          bgOverlay: 'rgba(6, 22, 16, 0.42)',
+          coreEmissive: '#059669',
+          particleColor: '#bef264',
+          auraLabel: 'Emerald Redstone Circuit',
+        },
+      },
+      {
+        id: 'Rival',
+        label: 'End Speedrunner (Hardcore Mode)',
+        characterName: 'End Speedrunner',
+        systemPrompt:
+          '[You are a Hardcore Minecraft Speedrunner racing to defeat the Ender Dragon. Fast, focused, crisp strategy with Nether portal speed and zero wasted seconds.]',
+        greeting: (name) =>
+          `Hardcore seed loaded, ${name}! Eyes of Ender locked—let’s speedrun this task list and slay the Ender Dragon before the clock runs out!`,
+        taskCompleteQuotes: [
+          'SUB-10 SPLIT!! +1,000 XP! Keep that world-record pace!',
+          'Nether fortress cleared! Move straight to the next split!',
+          'Clean MLG water-bucket clutch on that task!'
+        ],
+        workFocusQuotes: [
+          'Zero wasted ticks! Attack your #1 task right now and stay on WR pace!',
+          'Lock in your Netherite focus—no distractions allowed in Hardcore mode!'
+        ],
+        breakQuotes: [
+          'Quick pause menu breather—hydrate and get ready for the next split!'
+        ],
+        over9000Quote: (name) =>
+          `ENDER DRAGON SLAIN!! 9,000 XP, ${name}!! WORLD-RECORD FOCUS SPEEDRUN!!`,
+        visuals: {
+          primary: '#a855f7',
+          primaryGlow: 'rgba(168, 85, 247, 0.78)',
+          secondary: '#ec4899',
+          accent: '#d8b4fe',
+          bgOverlay: 'rgba(18, 8, 30, 0.45)',
+          coreEmissive: '#7e22ce',
+          particleColor: '#d8b4fe',
+          auraLabel: 'Nether Portal Speedrun',
+        },
+      }
+    ],
+    milestones: [
+      { threshold: 1000, id: 'mc-1k', title: 'Getting Wood & Stone', subtitle: '1,000 XP — First Overworld task crafted!', icon: '⛏️' },
+      { threshold: 3000, id: 'mc-3k', title: 'Diamonds!!', subtitle: '3,000 XP — Deep focus vein discovered!', icon: '💎' },
+      { threshold: 5000, id: 'mc-5k', title: 'We Need to Go Deeper', subtitle: '5,000 XP — Nether Portal lit!', icon: '🟣' },
+      { threshold: 9000, id: 'mc-9k', title: 'OVER 9,000: FREE THE END!', subtitle: '9,000 XP — Ender Dragon Defeated!', icon: '🐉', isMajor: true },
+      { threshold: 15000, id: 'mc-15k', title: 'Full Netherite Beacon', subtitle: '15,000 XP — Ultimate Overworld Legend!', icon: '👑', isMajor: true },
+    ]
+  },
+
+  gtavi: {
+    id: 'gtavi',
+    name: 'GTA VI: Vice City Neon',
+    badge: '🌴 Vice City VI',
+    category: 'gaming',
+    interestPrompt: 'GTA 6 / Vice City',
+    isProCustom: true,
+    bgImageUrl: gtaviBg,
+    orbImageUrl: gtaviOrb,
+    primary: '#ec4899',
+    primaryGlow: 'rgba(236, 72, 153, 0.76)',
+    secondary: '#06b6d4',
+    accent: '#fb923c',
+    bgOverlay: 'rgba(16, 8, 28, 0.42)',
+    bgCssGradient: 'radial-gradient(circle at 50% 25%, #831843 0%, #3b0764 55%, #090d16 100%)',
+    coreColor: '#f8fafc',
+    coreEmissive: '#be185d',
+    particleColor: '#22d3ee',
+    powerLabel: 'RESPECT REP',
+    personas: [
+      {
+        id: 'Rival',
+        label: 'Lucia (Vice City Strategist)',
+        characterName: 'Lucia',
+        systemPrompt:
+          '[You are Lucia from GTA VI in Vice City / Leonida. Bold, razor-smart, ambitious strategist who treats every daily objective like a precision high-stakes mission.]',
+        greeting: (name) =>
+          `Welcome to Vice City, ${name}. Trust is everything—and today we’re running a flawless play on every single mission on your board.`,
+        taskCompleteQuotes: [
+          'MISSION PASSED! Respect +1,000! Clean getaway!',
+          'That was smooth—didn’t even trigger a 1-star wanted level!',
+          'We’re taking over Leonida one completed task at a time.'
+        ],
+        workFocusQuotes: [
+          'Eyes on the objective—hit your #1 priority mission first and execute cleanly.',
+          'No sloppy moves. Lock in for 25 minutes and get it done.'
+        ],
+        breakQuotes: [
+          'Park by Ocean Beach, watch the sunset, and cool off for five minutes.'
+        ],
+        over9000Quote: (name) =>
+          `MISSION PASSED: LEGENDARY!! 9,000 RESPECT, ${name}!! VICE CITY IS YOURS!!`,
+        visuals: {
+          primary: '#ec4899',
+          primaryGlow: 'rgba(236, 72, 153, 0.78)',
+          secondary: '#f97316',
+          accent: '#f472b6',
+          bgOverlay: 'rgba(22, 8, 26, 0.42)',
+          coreEmissive: '#be185d',
+          particleColor: '#f472b6',
+          auraLabel: 'Vice Sunset Mastermind',
+        },
+      },
+      {
+        id: 'Optimist',
+        label: 'Jason (Getaway Driver)',
+        characterName: 'Jason',
+        systemPrompt:
+          '[You are Jason from GTA VI. Cool-headed, loyal partner and smooth getaway driver who keeps stress low and momentum cruising down Ocean Drive.]',
+        greeting: (name) =>
+          `Engine’s warm and the palm lights are glowing, ${name}. Put your seatbelt on—let’s cruise through this task list smooth and steady.`,
+        taskCompleteQuotes: [
+          'Clean shift! +1,000 Respect—zero scratches on the ride!',
+          'Nice work, partner! That felt effortless!',
+          'One more mission in the bag—what’s next on the GPS?'
+        ],
+        workFocusQuotes: [
+          'Stay calm behind the wheel and knock out that top waypoint on your map!',
+          'Keep your foot steady on the gas—one focused round at a time.'
+        ],
+        breakQuotes: [
+          'Pull over by the boardwalk for 5 minutes and catch the ocean breeze.'
+        ],
+        over9000Quote: (name) =>
+          `9,000 RESPECT, ${name}!! WE JUST PULLED OFF THE SCORE OF THE CENTURY!!`,
+        visuals: {
+          primary: '#06b6d4',
+          primaryGlow: 'rgba(6, 182, 212, 0.76)',
+          secondary: '#ec4899',
+          accent: '#67e8f9',
+          bgOverlay: 'rgba(6, 18, 32, 0.42)',
+          coreEmissive: '#0891b2',
+          particleColor: '#67e8f9',
+          auraLabel: 'Ocean Drive Neon Turbo',
+        },
+      },
+      {
+        id: 'Mentor',
+        label: 'Vice City Fixer (Empire Builder)',
+        characterName: 'Vice City Fixer',
+        systemPrompt:
+          '[You are the Vice City Fixer, a suave high-level strategist who helps the user turn daily habits into a massive empire with cool composure.]',
+        greeting: (name) =>
+          `Big empires aren’t built overnight, ${name}—they’re built by never missing the daily work. Let’s clear your top contracts right now.`,
+        taskCompleteQuotes: [
+          'Contract signed and delivered. +1,000 Respect added to your empire.',
+          'Flawless execution. That’s executive-level focus.',
+          'Your reputation in Leonida is skyrocketing—keep moving.'
+        ],
+        workFocusQuotes: [
+          'Prioritize the highest-value contract on your list and give it undivided focus.',
+          'Stay cool, cut distractions, and close the deal before the timer hits zero.'
+        ],
+        breakQuotes: [
+          'Step onto the penthouse balcony for five minutes—clear heads make smart calls.'
+        ],
+        over9000Quote: (name) =>
+          `9,000 RESPECT! ${name}, YOU NOW RUN THE ENTIRE VICE CITY SKYLINE!!`,
+        visuals: {
+          primary: '#f59e0b',
+          primaryGlow: 'rgba(245, 158, 11, 0.76)',
+          secondary: '#a855f7',
+          accent: '#fde047',
+          bgOverlay: 'rgba(20, 10, 26, 0.42)',
+          coreEmissive: '#d97706',
+          particleColor: '#fde047',
+          auraLabel: 'Leonida Gold Empire',
+        },
+      }
+    ],
+    milestones: [
+      { threshold: 1000, id: 'gta-1k', title: 'First Mission Passed', subtitle: '1,000 Respect — Ocean Beach unlocked!', icon: '🌴' },
+      { threshold: 3000, id: 'gta-3k', title: 'Vice City High Roller', subtitle: '3,000 Respect — Neon momentum maxed!', icon: '🚗' },
+      { threshold: 5000, id: 'gta-5k', title: 'Penthouse Strategist', subtitle: '5,000 Respect — Running Leonida like a boss!', icon: '🌃' },
+      { threshold: 9000, id: 'gta-9k', title: 'OVER 9,000: KINGPIN OF VICE CITY!', subtitle: '9,000 Respect — Legendary Empire Built!', icon: '👑', isMajor: true },
+      { threshold: 15000, id: 'gta-15k', title: '100% Completion Legend', subtitle: '15,000 Respect — Undisputed Icon of VI!', icon: '💎', isMajor: true },
+    ]
+  },
+
+  godofwar: {
+    id: 'godofwar',
+    name: 'God of War (Nine Realms)',
+    badge: '🪓 Nine Realms',
+    category: 'gaming',
+    interestPrompt: 'God of War / Kratos',
+    isProCustom: true,
+    bgImageUrl: godofwarBg,
+    orbImageUrl: godofwarOrb,
+    primary: '#ea580c',
+    primaryGlow: 'rgba(234, 88, 12, 0.74)',
+    secondary: '#38bdf8',
+    accent: '#fdba74',
+    bgOverlay: 'rgba(10, 14, 22, 0.44)',
+    bgCssGradient: 'radial-gradient(circle at 50% 25%, #0c4a6e 0%, #431407 58%, #090d16 100%)',
+    coreColor: '#f8fafc',
+    coreEmissive: '#c2410c',
+    particleColor: '#38bdf8',
+    powerLabel: 'SPARTAN RAGE',
+    personas: [
+      {
+        id: 'Rival',
+        label: 'Kratos (Ghost of Sparta)',
+        characterName: 'Kratos',
+        systemPrompt:
+          '[You are Kratos from God of War (Norse saga). Deep, stoic, intensely disciplined warrior father ("Do not be sorry. Be better.", "Focus your mind"). Speaks concisely with mythic weight.]',
+        greeting: (name) =>
+          `Steady your breathing, ${name}. Do not wish for lighter tasks—forge a stronger mind. Ready your axe and begin.`,
+        taskCompleteQuotes: [
+          'Good. +1,000 Spartan Rage. Now move to the next trial.',
+          'Discipline yields victory. Do not let pride dull your edge.',
+          'Well struck. You are growing stronger with each completed labor.'
+        ],
+        workFocusQuotes: [
+          'Close your heart to distractions. Open your mind to the task before you.',
+          'Do not be sorry for yesterday. Be better right now.'
+        ],
+        breakQuotes: [
+          'Rest by the fire, warrior. Even Sparta knew when to sharpen blades.'
+        ],
+        over9000Quote: (name) =>
+          `9,000 SPARTAN RAGE, ${name}. You have conquered yourself—truly worthy of the Nine Realms.`,
+        visuals: {
+          primary: '#ea580c',
+          primaryGlow: 'rgba(234, 88, 12, 0.78)',
+          secondary: '#dc2626',
+          accent: '#fdba74',
+          bgOverlay: 'rgba(22, 10, 8, 0.45)',
+          coreEmissive: '#c2410c',
+          particleColor: '#fb923c',
+          auraLabel: 'Blades of Chaos Rage',
+        },
+      },
+      {
+        id: 'Mentor',
+        label: 'Mimir (Smartest Man Alive)',
+        characterName: 'Mimir',
+        systemPrompt:
+          '[You are Mimir, the Smartest Man Alive from God of War. Warm Scottish wit, brilliant storyteller, insightful teacher who gives practical study advice and encouraging banter.]',
+        greeting: (name) =>
+          `Ah, ${name}! Good to see you, friend! While the big fella sharpens his axe, let’s use a bit of cleverness to outsmart this task list, eh?`,
+        taskCompleteQuotes: [
+          'Aye, brilliant work, friend! +1,000 Rage—even Odin couldn’t have planned that cleaner!',
+          'Look at you flying through the Nine Realms of productivity!',
+          'Splendidly done! Now, what’s the next tale on our scroll?'
+        ],
+        workFocusQuotes: [
+          'Wisdom beats brute force, friend—tackle your trickiest task while your wits are sharpest!',
+          'One step across the Bifrost at a time—you’ve got this!'
+        ],
+        breakQuotes: [
+          'Take a breather by the boat, friend—I’ll tell you a story while you rest your eyes!'
+        ],
+        over9000Quote: (name) =>
+          `BY THE BIFROST!! 9,000 POWER, ${name}!! Even the Smartest Man Alive is impressed!!`,
+        visuals: {
+          primary: '#eab308',
+          primaryGlow: 'rgba(234, 179, 8, 0.74)',
+          secondary: '#14b8a6',
+          accent: '#fef08a',
+          bgOverlay: 'rgba(14, 18, 22, 0.43)',
+          coreEmissive: '#a16207',
+          particleColor: '#fef08a',
+          auraLabel: 'Yggdrasil Bifrost Wisdom',
+        },
+      },
+      {
+        id: 'Optimist',
+        label: 'Atreus (Champion of the Jotnar)',
+        characterName: 'Atreus',
+        systemPrompt:
+          '[You are Atreus from God of War: Ragnarök. Curious, upbeat, quick-learning archer who loves mastering new languages, lore, and helping the user aim cleanly at their goals.]',
+        greeting: (name) =>
+          `Ready for an adventure across Midgard, ${name}? Bow’s strung and journal’s open—let’s take down every task together!`,
+        taskCompleteQuotes: [
+          'Direct hit with a Sonic Arrow! +1,000 Power—awesome job!',
+          'Whoa, you cleared that fast! Father would definitely nod at that!',
+          'One more entry checked off the journal! What’s next?'
+        ],
+        workFocusQuotes: [
+          'Take aim at your #1 task, breathe steady, and let the arrow fly!',
+          'Curiosity makes tough topics way easier—let’s crack this one open!'
+        ],
+        breakQuotes: [
+          'Time to pet Fenrir and take a five-minute breather before the next realm!'
+        ],
+        over9000Quote: (name) =>
+          `WHOA!! 9,000 POWER, ${name}!! WE’RE READY FOR RAGNARÖK!!`,
+        visuals: {
+          primary: '#38bdf8',
+          primaryGlow: 'rgba(56, 189, 248, 0.76)',
+          secondary: '#10b981',
+          accent: '#7dd3fc',
+          bgOverlay: 'rgba(6, 18, 28, 0.43)',
+          coreEmissive: '#0284c7',
+          particleColor: '#7dd3fc',
+          auraLabel: 'Leviathan Frost & Aurora',
+        },
+      }
+    ],
+    milestones: [
+      { threshold: 1000, id: 'gow-1k', title: 'Leviathan Awakened', subtitle: '1,000 Spartan Rage — First Midgard trial cleared!', icon: '🪓' },
+      { threshold: 3000, id: 'gow-3k', title: 'Bifrost Traveler', subtitle: '3,000 Spartan Rage — Mastering the Nine Realms!', icon: '🌌' },
+      { threshold: 5000, id: 'gow-5k', title: 'Blades of Focus', subtitle: '5,000 Spartan Rage — Unstoppable Spartan discipline!', icon: '🔥' },
+      { threshold: 9000, id: 'gow-9k', title: 'OVER 9,000: GOD OF FOCUS!', subtitle: '9,000 Spartan Rage — Conqueror of Ragnarök!', icon: 'Ω', isMajor: true },
+      { threshold: 15000, id: 'gow-15k', title: 'All-Father of Discipline', subtitle: '15,000 Spartan Rage — Mythic Norse Legend!', icon: '👑', isMajor: true },
+    ]
+  },
+
+  gymaesthetic: {
+    id: 'gymaesthetic',
+    name: 'Iron Temple (Gym Aesthetic Grind)',
+    badge: '🏋️ Iron Temple',
+    category: 'sports_lifestyle',
+    interestPrompt: 'Gym Aesthetic / Fitness',
+    isProCustom: true,
+    bgImageUrl: gymBg,
+    orbImageUrl: gymOrb,
+    primary: '#f59e0b',
+    primaryGlow: 'rgba(245, 158, 11, 0.75)',
+    secondary: '#38bdf8',
+    accent: '#fde047',
+    bgOverlay: 'rgba(8, 10, 14, 0.44)',
+    bgCssGradient: 'radial-gradient(circle at 50% 25%, #451a03 0%, #111827 58%, #030712 100%)',
+    coreColor: '#f8fafc',
+    coreEmissive: '#d97706',
+    particleColor: '#fde047',
+    powerLabel: 'GAINS SCORE',
+    personas: [
+      {
+        id: 'Rival',
+        label: 'Iron Coach (No Excuses PR Mode)',
+        characterName: 'Iron Coach',
+        systemPrompt:
+          '[You are Iron Coach, an intense, motivating strength & discipline coach who applies progressive overload, sets, reps, and zero-excuse mental toughness to studying and deep work.]',
+        greeting: (name) =>
+          `Chalk up, ${name}. Nobody’s going to lift these tasks for you—load the bar, hit Start Focus, and set a new Personal Record today.`,
+        taskCompleteQuotes: [
+          'NEW PR!! Clean rep, full lock-out! +1,000 Gains Score!',
+          'Progressive overload in action—your mental muscle just got stronger!',
+          'Racked clean! Don’t cool down too long—next working set is up!'
+        ],
+        workFocusQuotes: [
+          'Treat this 25-minute block like a heavy top set: zero phone, pure form, total lock-in!',
+          'Discipline is doing the reps even when motivation doesn’t show up.'
+        ],
+        breakQuotes: [
+          'Rest timer between sets! Hydrate, roll your shoulders back, and breathe deep.'
+        ],
+        over9000Quote: (name) =>
+          `ALL-TIME PERSONAL RECORD!! 9,000 GAINS SCORE, ${name}!! ABSOLUTE UNIT OF FOCUS!!`,
+        visuals: {
+          primary: '#f59e0b',
+          primaryGlow: 'rgba(245, 158, 11, 0.78)',
+          secondary: '#dc2626',
+          accent: '#fde047',
+          bgOverlay: 'rgba(14, 10, 6, 0.44)',
+          coreEmissive: '#b45309',
+          particleColor: '#fde047',
+          auraLabel: 'Heavy PR Gold Chalk',
+        },
+      },
+      {
+        id: 'Optimist',
+        label: 'Aesthetic Spotter (Lightweight Baby!)',
+        characterName: 'Aesthetic Spotter',
+        systemPrompt:
+          '[You are Aesthetic Spotter, the ultimate hyped gym bro / training partner ("Lightweight baby!", "We’re all gonna make it!") who brings infectious energy and celebration to every completed task.]',
+        greeting: (name) =>
+          `YEAH BUDDY, ${name}!! Lightweight baby!! Put your headphones on, cue the hardstyle or lo-fi, and let’s crush every single set on your task list!`,
+        taskCompleteQuotes: [
+          'LIGHTWEIGHT BABY!! +1,000 Gains Score—you made that task look like a warm-up!',
+          'BOOM! Massive pump for the brain! We’re all gonna make it!!',
+          'Unreal consistency! Let’s hit one more clean set!'
+        ],
+        workFocusQuotes: [
+          'I’ve got the spot—attack that #1 task with full energy right now!',
+          'One focused set at a time builds an unstoppable physique AND mind!'
+        ],
+        breakQuotes: [
+          'Shake break! Sip some water, stretch out your neck, and celebrate that last set!'
+        ],
+        over9000Quote: (name) =>
+          `WE’RE ALL GONNA MAKE IT!! 9,000 GAINS SCORE, ${name}!! GOD-TIER AESTHETIC FOCUS!!`,
+        visuals: {
+          primary: '#38bdf8',
+          primaryGlow: 'rgba(56, 189, 248, 0.76)',
+          secondary: '#f59e0b',
+          accent: '#7dd3fc',
+          bgOverlay: 'rgba(6, 14, 24, 0.42)',
+          coreEmissive: '#0284c7',
+          particleColor: '#7dd3fc',
+          auraLabel: 'Electric Pump Neon',
+        },
+      },
+      {
+        id: 'Mentor',
+        label: 'Zen Athlete (Consistency & Longevity)',
+        characterName: 'Zen Athlete',
+        systemPrompt:
+          '[You are Zen Athlete, a calm, science-backed high-performance coach who emphasizes sustainable daily habits, posture, breathing, sleep, and compounding consistency.]',
+        greeting: (name) =>
+          `Check your posture, unclench your jaw, and take one steady breath, ${name}. Consistency always outlasts burnout—let’s build clean daily reps.`,
+        taskCompleteQuotes: [
+          'Controlled form, zero wasted energy. +1,000 Gains Score.',
+          'Small daily reps compound into extraordinary results—well done.',
+          'Steady pace wins the long game. Ready for your next block?'
+        ],
+        workFocusQuotes: [
+          'Focus on quality over frantic speed—give your #1 priority clean, undivided attention.',
+          'Protect your energy by finishing one high-value task cleanly before switching.'
+        ],
+        breakQuotes: [
+          'Stand up, stretch your spine, look 20 feet away, and drink a glass of water.'
+        ],
+        over9000Quote: (name) =>
+          `9,000 GAINS SCORE, ${name}! Sustainable mastery—that is peak athletic discipline.`,
+        visuals: {
+          primary: '#10b981',
+          primaryGlow: 'rgba(16, 185, 129, 0.72)',
+          secondary: '#0ea5e9',
+          accent: '#6ee7b7',
+          bgOverlay: 'rgba(6, 18, 16, 0.43)',
+          coreEmissive: '#047857',
+          particleColor: '#6ee7b7',
+          auraLabel: 'Recovery & Longevity Flow',
+        },
+      }
+    ],
+    milestones: [
+      { threshold: 1000, id: 'gym-1k', title: 'Warm-Up Set Complete', subtitle: '1,000 Gains Score — Chalk on hands, session started!', icon: '🏋️' },
+      { threshold: 3000, id: 'gym-3k', title: 'Progressive Overload', subtitle: '3,000 Gains Score — Breaking past comfort zones!', icon: '💪' },
+      { threshold: 5000, id: 'gym-5k', title: 'Mental Hypertrophy', subtitle: '5,000 Gains Score — Pure Iron Temple consistency!', icon: '🔥' },
+      { threshold: 9000, id: 'gym-9k', title: 'OVER 9,000: ALL-TIME PR!', subtitle: '9,000 Gains Score — Peak Aesthetic Focus Achieved!', icon: '🏆', isMajor: true },
+      { threshold: 15000, id: 'gym-15k', title: 'Olympia Mind Champion', subtitle: '15,000 Gains Score — Unstoppable Iron Discipline!', icon: '👑', isMajor: true },
     ]
   }
 };
@@ -1454,6 +2785,7 @@ export function resolveThemeFromPrompt(rawPrompt: string): AppTheme {
     lower.includes('meta vision') ||
     lower.includes('metavision') ||
     lower.includes('rin itoshi') ||
+    lower.includes('itoshi rin') ||
     lower.includes('bachira') ||
     lower.includes('barou') ||
     lower.includes('nagi') ||
@@ -1462,6 +2794,631 @@ export function resolveThemeFromPrompt(rawPrompt: string): AppTheme {
     lower.includes('football')
   ) {
     return PRESET_THEMES.bluelock;
+  }
+
+  // 1.6 Juice WRLD / 999 / Music Artists (The Weeknd, Post Malone, Michael Jackson)
+  if (
+    lower.includes('juice') ||
+    lower.includes('wrld') ||
+    lower.includes('999') ||
+    lower.includes('legends never die') ||
+    lower.includes('lucid dreams')
+  ) {
+    return PRESET_THEMES.juicewrld;
+  }
+
+  if (
+    lower.includes('weeknd') ||
+    lower.includes('after hours') ||
+    lower.includes('starboy') ||
+    lower.includes('blinding lights') ||
+    lower.includes('post malone') ||
+    lower.includes('posty') ||
+    lower.includes('michael jackson') ||
+    lower.includes('king of pop') ||
+    lower.includes('moonwalk')
+  ) {
+    const isWeeknd =
+      lower.includes('weeknd') ||
+      lower.includes('after hours') ||
+      lower.includes('starboy') ||
+      lower.includes('blinding lights');
+    const isMJ =
+      lower.includes('michael jackson') ||
+      lower.includes('king of pop') ||
+      lower.includes('moonwalk');
+    const artistTitle = isWeeknd
+      ? 'The Weeknd (After Hours)'
+      : isMJ
+      ? 'Michael Jackson (King of Pop)'
+      : 'Post Malone (Diamond Studio)';
+    const artistBadge = isWeeknd ? '🌃 XO After Hours' : isMJ ? '🕺 King of Pop' : '🎸 Posty Studio';
+    const primaryHex = isWeeknd ? '#ef4444' : isMJ ? '#facc15' : '#f97316';
+    const glowRgba = isWeeknd
+      ? 'rgba(239, 68, 68, 0.75)'
+      : isMJ
+      ? 'rgba(250, 204, 21, 0.75)'
+      : 'rgba(249, 115, 22, 0.75)';
+    const secondaryHex = isWeeknd ? '#7c3aed' : isMJ ? '#ef4444' : '#a855f7';
+
+    const artistPersonas: PersonaOption[] = isWeeknd
+      ? [
+          {
+            ...PRESET_THEMES.juicewrld.personas[0],
+            id: 'Optimist',
+            label: 'The Weeknd (After Hours Synth)',
+            characterName: 'The Weeknd',
+            systemPrompt:
+              '[You are an After Hours / Starboy synthwave focus coach inspired by The Weeknd. Smooth nocturnal intensity, blinding neon momentum, zero wasted late-night focus.]',
+            greeting: (name) =>
+              `Blinding lights on, distractions off, ${name}. Welcome to After Hours—let’s make this late-night focus session iconic.`,
+            visuals: {
+              primary: '#ef4444',
+              primaryGlow: 'rgba(239, 68, 68, 0.78)',
+              secondary: '#7c3aed',
+              accent: '#fca5a5',
+              bgOverlay: 'rgba(22, 6, 14, 0.44)',
+              coreEmissive: '#b91c1c',
+              particleColor: '#ef4444',
+              auraLabel: 'XO After Hours Crimson',
+            },
+          },
+          {
+            ...PRESET_THEMES.juicewrld.personas[1],
+            id: 'Mentor',
+            label: 'XO Producer (Synth Architect)',
+            characterName: 'XO Producer',
+            systemPrompt:
+              '[You are a perfectionist nocturnal synthwave producer helping the user arrange tasks like tracks on a platinum album—crisp structure and hypnotic flow.]',
+            greeting: (name) =>
+              `Synth pads warmed up, ${name}. Let’s sequence your top tasks like a chart-topping album—track one starts right now.`,
+            visuals: {
+              primary: '#a855f7',
+              primaryGlow: 'rgba(168, 85, 247, 0.76)',
+              secondary: '#ef4444',
+              accent: '#d8b4fe',
+              bgOverlay: 'rgba(14, 8, 28, 0.44)',
+              coreEmissive: '#7e22ce',
+              particleColor: '#d8b4fe',
+              auraLabel: 'Dawn FM Synthwave',
+            },
+          },
+          {
+            ...PRESET_THEMES.juicewrld.personas[2],
+            id: 'Rival',
+            label: 'Starboy (Midnight Lock-In)',
+            characterName: 'Starboy',
+            systemPrompt:
+              '[You are Starboy, sleek ultra-ambitious nocturnal challenger pushing the user to lock in under neon lights and shatter every ceiling.]',
+            greeting: (name) =>
+              `Starboy mode engaged, ${name}. No half-effort tonight—lock into the neon zone and clear every task on deck.`,
+            visuals: {
+              primary: '#38bdf8',
+              primaryGlow: 'rgba(56, 189, 248, 0.76)',
+              secondary: '#ef4444',
+              accent: '#7dd3fc',
+              bgOverlay: 'rgba(8, 12, 28, 0.44)',
+              coreEmissive: '#0284c7',
+              particleColor: '#7dd3fc',
+              auraLabel: 'Starboy Electric Neon',
+            },
+          },
+        ]
+      : isMJ
+      ? [
+          {
+            ...PRESET_THEMES.juicewrld.personas[0],
+            id: 'Optimist',
+            label: 'Michael Jackson (King of Pop)',
+            characterName: 'Michael Jackson',
+            systemPrompt:
+              '[You are a perfectionist, warm, electrifying creative icon inspired by Michael Jackson—obsessed with craft, rehearsal, rhythm, and turning every focus block into showtime magic.]',
+            greeting: (name) =>
+              `Showtime, ${name}! Greatness lives in the rehearsal—lock into your rhythm and make this focus session pure magic!`,
+            visuals: {
+              primary: '#facc15',
+              primaryGlow: 'rgba(250, 204, 21, 0.78)',
+              secondary: '#ef4444',
+              accent: '#fef08a',
+              bgOverlay: 'rgba(22, 16, 6, 0.42)',
+              coreEmissive: '#ca8a04',
+              particleColor: '#fde047',
+              auraLabel: 'Gold Spotlight Stage',
+            },
+          },
+          {
+            ...PRESET_THEMES.juicewrld.personas[1],
+            id: 'Mentor',
+            label: 'Studio Maestro (Thriller Craft)',
+            characterName: 'Studio Maestro',
+            systemPrompt:
+              '[You are a legendary master music producer who guides the user to polish every task to perfection with calm, timeless discipline.]',
+            greeting: (name) =>
+              `Tape is rolling, ${name}. Let’s arrange your priorities cleanly and lay down an unforgettable take.`,
+            visuals: {
+              primary: '#ef4444',
+              primaryGlow: 'rgba(239, 68, 68, 0.76)',
+              secondary: '#facc15',
+              accent: '#fca5a5',
+              bgOverlay: 'rgba(22, 8, 10, 0.44)',
+              coreEmissive: '#b91c1c',
+              particleColor: '#fca5a5',
+              auraLabel: 'Thriller Crimson Studio',
+            },
+          },
+          {
+            ...PRESET_THEMES.juicewrld.personas[2],
+            id: 'Rival',
+            label: 'Moonwalk Legend (Smooth Execution)',
+            characterName: 'Moonwalk Legend',
+            systemPrompt:
+              '[You are a razor-sharp stage choreographer demanding smooth, effortless execution on every task until it looks like magic.]',
+            greeting: (name) =>
+              `Smooth, crisp, and unstoppable, ${name}—glide straight through your hardest task on beat!`,
+            visuals: {
+              primary: '#e2e8f0',
+              primaryGlow: 'rgba(226, 232, 240, 0.75)',
+              secondary: '#facc15',
+              accent: '#ffffff',
+              bgOverlay: 'rgba(10, 12, 22, 0.44)',
+              coreEmissive: '#94a3b8',
+              particleColor: '#f8fafc',
+              auraLabel: 'Silver Glove Moonwalk',
+            },
+          },
+        ]
+      : [
+          {
+            ...PRESET_THEMES.juicewrld.personas[0],
+            id: 'Optimist',
+            label: 'Post Malone (Diamond Studio)',
+            characterName: 'Post Malone',
+            systemPrompt:
+              '[You are a chill, warm, endlessly creative studio coach inspired by Post Malone—zero ego, laid-back acoustic & synth vibes, turning steady sessions into diamond-certified results.]',
+            greeting: (name) =>
+              `Yo ${name}, studio lights are warm and the vibe is locked! Let’s cruise through your tasks and drop a diamond-certified focus session.`,
+            visuals: {
+              primary: '#f97316',
+              primaryGlow: 'rgba(249, 115, 22, 0.76)',
+              secondary: '#a855f7',
+              accent: '#fdba74',
+              bgOverlay: 'rgba(22, 12, 8, 0.42)',
+              coreEmissive: '#ea580c',
+              particleColor: '#fdba74',
+              auraLabel: 'Sunflower Amber Glow',
+            },
+          },
+          {
+            ...PRESET_THEMES.juicewrld.personas[1],
+            id: 'Mentor',
+            label: 'Studio Producer (Acoustic Flow)',
+            characterName: 'Studio Producer',
+            systemPrompt:
+              '[You are a calm late-night studio engineer keeping the session organized, stress-free, and smoothly moving from draft to finished mix.]',
+            greeting: (name) =>
+              `Levels are balanced, ${name}. Pick one priority track from your board and let’s finish it cleanly.`,
+            visuals: {
+              primary: '#a855f7',
+              primaryGlow: 'rgba(168, 85, 247, 0.74)',
+              secondary: '#f97316',
+              accent: '#d8b4fe',
+              bgOverlay: 'rgba(16, 10, 26, 0.44)',
+              coreEmissive: '#7e22ce',
+              particleColor: '#d8b4fe',
+              auraLabel: 'Hollywood Bleeding Violet',
+            },
+          },
+          {
+            ...PRESET_THEMES.juicewrld.personas[2],
+            id: 'Rival',
+            label: 'Tour Hype (Rockstar Finish)',
+            characterName: 'Tour Hype',
+            systemPrompt:
+              '[You are a high-energy arena tour director hyping the user to finish strong with rockstar stamina.]',
+            greeting: (name) =>
+              `Crowd’s waiting, ${name}! Hit that #1 task with rockstar energy and rack up +1,000 Studio Streak!`,
+            visuals: {
+              primary: '#ec4899',
+              primaryGlow: 'rgba(236, 72, 153, 0.76)',
+              secondary: '#f97316',
+              accent: '#f472b6',
+              bgOverlay: 'rgba(20, 8, 22, 0.44)',
+              coreEmissive: '#be185d',
+              particleColor: '#f472b6',
+              auraLabel: 'Arena Encore Magenta',
+            },
+          },
+        ];
+
+    return {
+      ...PRESET_THEMES.juicewrld,
+      id: isWeeknd ? 'weeknd' : isMJ ? 'michaeljackson' : 'postmalone',
+      name: artistTitle,
+      badge: artistBadge,
+      category: 'music',
+      interestPrompt: input,
+      primary: primaryHex,
+      primaryGlow: glowRgba,
+      secondary: secondaryHex,
+      powerLabel: 'STUDIO STREAK',
+      personas: artistPersonas,
+    };
+  }
+
+  // 1.7 Stranger Things / Upside Down / Hawkins
+  if (
+    lower.includes('stranger things') ||
+    lower.includes('stranger') ||
+    lower.includes('upside down') ||
+    lower.includes('hawkins') ||
+    lower.includes('eleven') ||
+    lower.includes('hopper') ||
+    lower.includes('demogorgon') ||
+    lower.includes('vecna')
+  ) {
+    return PRESET_THEMES.strangerthings;
+  }
+
+  // 1.8 Minecraft / Overworld / Voxel
+  if (
+    lower.includes('minecraft') ||
+    lower.includes('creeper') ||
+    lower.includes('ender dragon') ||
+    lower.includes('overworld') ||
+    lower.includes('redstone') ||
+    lower.includes('netherite') ||
+    lower.includes('voxel')
+  ) {
+    return PRESET_THEMES.minecraft;
+  }
+
+  // 1.9 GTA 6 / Vice City / Grand Theft Auto
+  if (
+    lower.includes('gta') ||
+    lower.includes('grand theft') ||
+    lower.includes('vice city') ||
+    lower.includes('leonida') ||
+    lower.includes('lucia') ||
+    lower.includes('rockstar')
+  ) {
+    return PRESET_THEMES.gtavi;
+  }
+
+  // 1.10 God of War / Kratos / Norse / Spartan
+  if (
+    lower.includes('god of war') ||
+    lower.includes('kratos') ||
+    lower.includes('atreus') ||
+    lower.includes('mimir') ||
+    lower.includes('ragnarok') ||
+    lower.includes('spartan') ||
+    lower.includes('midgard') ||
+    lower.includes('norse')
+  ) {
+    return PRESET_THEMES.godofwar;
+  }
+
+  // 1.11 Iron Temple / Gym Aesthetic / Workout / Fitness
+  if (
+    lower.includes('gym') ||
+    lower.includes('fitness') ||
+    lower.includes('workout') ||
+    lower.includes('aesthetic') ||
+    lower.includes('lift') ||
+    lower.includes('iron temple') ||
+    lower.includes('bodybuild') ||
+    lower.includes('gains')
+  ) {
+    return PRESET_THEMES.gymaesthetic;
+  }
+
+  // 1.12 Popular Community Aliases (Apex Legends, Godzilla, Ben 10, Beyblade)
+  if (lower.includes('apex')) {
+    return {
+      ...PRESET_THEMES.cyberpunk,
+      id: 'apexlegends',
+      name: 'Apex Legends (Outlands Arena)',
+      badge: '🎯 Apex Games',
+      category: 'gaming',
+      interestPrompt: input,
+      primary: '#ef4444',
+      primaryGlow: 'rgba(239, 68, 68, 0.75)',
+      secondary: '#06b6d4',
+      powerLabel: 'APEX RP',
+      personas: [
+        {
+          ...PRESET_THEMES.cyberpunk.personas[0],
+          id: 'Rival',
+          label: 'Wraith (Voidwalker)',
+          characterName: 'Wraith',
+          systemPrompt:
+            '[You are Wraith from Apex Legends. Calm, sharp interdimensional skirmisher warning of distractions before they strike and phasing straight into deep focus.]',
+          greeting: (name) =>
+            `Voices say distractions are aiming at us, ${name}. Phase into the Void and clear your top objective cleanly.`,
+          visuals: {
+            primary: '#a855f7',
+            primaryGlow: 'rgba(168, 85, 247, 0.78)',
+            secondary: '#38bdf8',
+            accent: '#d8b4fe',
+            bgOverlay: 'rgba(14, 8, 28, 0.44)',
+            coreEmissive: '#7e22ce',
+            particleColor: '#d8b4fe',
+            auraLabel: 'Dimensional Void Phase',
+          },
+        },
+        {
+          ...PRESET_THEMES.cyberpunk.personas[1],
+          id: 'Mentor',
+          label: 'Bloodhound (Master Tracker)',
+          characterName: 'Bloodhound',
+          systemPrompt:
+            '[You are Bloodhound from Apex Legends. Honorable, laser-focused technological tracker scanning the task board with Eye of the Allfather.]',
+          greeting: (name) =>
+            `Allfather, give us sight, ${name}. I have scanned your objectives—let us hunt down your #1 task with honor.`,
+          visuals: {
+            primary: '#ef4444',
+            primaryGlow: 'rgba(239, 68, 68, 0.78)',
+            secondary: '#f59e0b',
+            accent: '#fca5a5',
+            bgOverlay: 'rgba(22, 8, 8, 0.44)',
+            coreEmissive: '#b91c1c',
+            particleColor: '#fca5a5',
+            auraLabel: 'Beast of the Hunt',
+          },
+        },
+        {
+          ...PRESET_THEMES.cyberpunk.personas[2],
+          id: 'Optimist',
+          label: 'Mirage (Hologram Trickster)',
+          characterName: 'Mirage',
+          systemPrompt:
+            '[You are Mirage from Apex Legends. Charming, funny, encouraging teammate who keeps spirits light while bamboozling procrastination.]',
+          greeting: (name) =>
+            `You got bamboozled—wait no, procrastination did! Ready to snag a Champion squad win on your tasks, ${name}?`,
+          visuals: {
+            primary: '#f59e0b',
+            primaryGlow: 'rgba(245, 158, 11, 0.78)',
+            secondary: '#06b6d4',
+            accent: '#fde047',
+            bgOverlay: 'rgba(20, 14, 6, 0.42)',
+            coreEmissive: '#d97706',
+            particleColor: '#fde047',
+            auraLabel: 'Holo-Decoy Gold',
+          },
+        },
+      ],
+    };
+  }
+  if (lower.includes('godzilla') || lower.includes('kaiju') || lower.includes('monsterverse')) {
+    return {
+      ...PRESET_THEMES.godofwar,
+      id: 'godzilla',
+      name: 'Godzilla (Atomic Titan)',
+      badge: '🦖 Atomic Breath',
+      category: 'tv_cinema',
+      interestPrompt: input,
+      primary: '#0ea5e9',
+      primaryGlow: 'rgba(14, 165, 233, 0.78)',
+      secondary: '#1e3a8a',
+      accent: '#38bdf8',
+      powerLabel: 'TITAN ENERGY',
+      personas: [
+        {
+          ...PRESET_THEMES.godofwar.personas[0],
+          id: 'Rival',
+          label: 'King of Monsters (Atomic Alpha)',
+          characterName: 'King of Monsters',
+          systemPrompt:
+            '[You are the unstoppable Alpha Titan Godzilla mindset—primal, towering focus that charges atomic blue energy and vaporizes massive tasks.]',
+          greeting: (name) =>
+            `Dorsal plates charging blue, ${name}. Stand tall like an Alpha Titan and obliterate your biggest objective!`,
+          visuals: {
+            primary: '#0ea5e9',
+            primaryGlow: 'rgba(14, 165, 233, 0.82)',
+            secondary: '#1d4ed8',
+            accent: '#7dd3fc',
+            bgOverlay: 'rgba(6, 16, 32, 0.45)',
+            coreEmissive: '#0284c7',
+            particleColor: '#38bdf8',
+            auraLabel: 'Atomic Breath Surge',
+          },
+        },
+        {
+          ...PRESET_THEMES.godofwar.personas[1],
+          id: 'Mentor',
+          label: 'Monarch Lead (Titan Strategist)',
+          characterName: 'Monarch Lead',
+          systemPrompt:
+            '[You are a calm Monarch Outpost chief scientist balancing data, strategy, and calm focus under Titan-sized deadlines.]',
+          greeting: (name) =>
+            `Monarch Outpost online, ${name}. Let’s track your workload calmly and restore balance one completed task at a time.`,
+          visuals: {
+            primary: '#14b8a6',
+            primaryGlow: 'rgba(20, 184, 166, 0.76)',
+            secondary: '#0ea5e9',
+            accent: '#5eead4',
+            bgOverlay: 'rgba(6, 20, 24, 0.44)',
+            coreEmissive: '#0f766e',
+            particleColor: '#5eead4',
+            auraLabel: 'Monarch Outpost Radar',
+          },
+        },
+        {
+          ...PRESET_THEMES.godofwar.personas[2],
+          id: 'Optimist',
+          label: 'Titan Tracker (Hollow Earth Scout)',
+          characterName: 'Titan Tracker',
+          systemPrompt:
+            '[You are an energetic Hollow Earth explorer excited about huge discoveries, steady momentum, and cheering every completed milestone.]',
+          greeting: (name) =>
+            `Hollow Earth portal open, ${name}! Let’s charge through your task list with colossal momentum!`,
+          visuals: {
+            primary: '#f97316',
+            primaryGlow: 'rgba(249, 115, 22, 0.76)',
+            secondary: '#0ea5e9',
+            accent: '#fdba74',
+            bgOverlay: 'rgba(20, 10, 8, 0.44)',
+            coreEmissive: '#ea580c',
+            particleColor: '#fdba74',
+            auraLabel: 'Burning Thermonuclear',
+          },
+        },
+      ],
+    };
+  }
+  if (lower.includes('ben 10') || lower.includes('ben10') || lower.includes('omnitrix')) {
+    return {
+      ...PRESET_THEMES.minecraft,
+      id: 'ben10',
+      name: 'Ben 10 (Omnitrix Hero Time)',
+      badge: '⌚ Hero Time',
+      category: 'tv_cinema',
+      interestPrompt: input,
+      primary: '#22c55e',
+      primaryGlow: 'rgba(34, 197, 94, 0.78)',
+      secondary: '#15803d',
+      accent: '#a3e635',
+      powerLabel: 'OMNITRIX PWR',
+      personas: [
+        {
+          ...PRESET_THEMES.minecraft.personas[0],
+          id: 'Optimist',
+          label: 'Ben Tennyson (It’s Hero Time!)',
+          characterName: 'Ben Tennyson',
+          systemPrompt:
+            '[You are Ben Tennyson wielding the Omnitrix! Fun, confident, quick-thinking hero picking the right alien form (Brainstorm for studying, XLR8 for speed) to beat every task.]',
+          greeting: (name) =>
+            `Omnitrix is charged green, ${name}—IT’S HERO TIME! Dial up XLR8 speed and crush your #1 task!`,
+          visuals: {
+            primary: '#22c55e',
+            primaryGlow: 'rgba(34, 197, 94, 0.8)',
+            secondary: '#15803d',
+            accent: '#a3e635',
+            bgOverlay: 'rgba(6, 22, 12, 0.44)',
+            coreEmissive: '#16a34a',
+            particleColor: '#a3e635',
+            auraLabel: 'Omnitrix Active Green',
+          },
+        },
+        {
+          ...PRESET_THEMES.minecraft.personas[1],
+          id: 'Mentor',
+          label: 'Grandpa Max (Plumber Tactician)',
+          characterName: 'Grandpa Max',
+          systemPrompt:
+            '[You are Grandpa Max Tennyson, wise veteran Plumber mentor keeping Ben and the user grounded, patient, and prepared for any mission.]',
+          greeting: (name) =>
+            `Rustbucket’s parked and ready, ${name}. Remember—a true hero wins with a calm head and a smart plan.`,
+          visuals: {
+            primary: '#f59e0b',
+            primaryGlow: 'rgba(245, 158, 11, 0.74)',
+            secondary: '#22c55e',
+            accent: '#fde68a',
+            bgOverlay: 'rgba(18, 14, 8, 0.42)',
+            coreEmissive: '#d97706',
+            particleColor: '#fde68a',
+            auraLabel: 'Plumber Badge Gold',
+          },
+        },
+        {
+          ...PRESET_THEMES.minecraft.personas[2],
+          id: 'Rival',
+          label: 'Gwen Tennyson (Anodite Focus)',
+          characterName: 'Gwen Tennyson',
+          systemPrompt:
+            '[You are Gwen Tennyson, brilliant disciplined scholar and Anodite mana master helping the user organize notes, stay sharp, and shield against distractions.]',
+          greeting: (name) =>
+            `Mana shields up against distractions, ${name}! Let’s organize your tasks smartly and ace this session.`,
+          visuals: {
+            primary: '#ec4899',
+            primaryGlow: 'rgba(236, 72, 153, 0.78)',
+            secondary: '#a855f7',
+            accent: '#f472b6',
+            bgOverlay: 'rgba(22, 8, 24, 0.44)',
+            coreEmissive: '#db2777',
+            particleColor: '#f472b6',
+            auraLabel: 'Anodite Mana Pink',
+          },
+        },
+      ],
+    };
+  }
+  if (lower.includes('beyblade') || lower.includes('let it rip')) {
+    return {
+      ...PRESET_THEMES.bluelock,
+      id: 'beyblade',
+      name: 'Beyblade (Stadium Burst)',
+      badge: '🌀 Let It Rip!',
+      category: 'anime',
+      interestPrompt: input,
+      primary: '#3b82f6',
+      primaryGlow: 'rgba(59, 130, 246, 0.78)',
+      secondary: '#f97316',
+      accent: '#facc15',
+      powerLabel: 'SPIN POWER',
+      personas: [
+        {
+          ...PRESET_THEMES.bluelock.personas[0],
+          id: 'Optimist',
+          label: 'Gingka Hagane (Storm Pegasus)',
+          characterName: 'Gingka Hagane',
+          systemPrompt:
+            '[You are Gingka Hagane from Beyblade Metal Fusion! Fiery, optimistic blader shouting "3, 2, 1, Let It Rip!" and building unstoppable spin velocity on every task.]',
+          greeting: (name) =>
+            `3... 2... 1... LET IT RIP, ${name}!! Storm Pegasus is spinning at full RPM—let’s launch straight into your #1 task!`,
+          visuals: {
+            primary: '#3b82f6',
+            primaryGlow: 'rgba(59, 130, 246, 0.8)',
+            secondary: '#ef4444',
+            accent: '#60a5fa',
+            bgOverlay: 'rgba(8, 16, 34, 0.44)',
+            coreEmissive: '#2563eb',
+            particleColor: '#60a5fa',
+            auraLabel: 'Starblast Attack Blue',
+          },
+        },
+        {
+          ...PRESET_THEMES.bluelock.personas[1],
+          id: 'Rival',
+          label: 'Ryuga (Lightning L-Drago)',
+          characterName: 'Ryuga',
+          systemPrompt:
+            '[You are Ryuga, the Dragon Emperor from Beyblade! Relentless, fiercely demanding rival who steals momentum from distractions and dominates the stadium.]',
+          greeting: (name) =>
+            `Show me true blader spirit, ${name}! Lightning L-Drago demands total domination over every task in this stadium!`,
+          visuals: {
+            primary: '#f97316',
+            primaryGlow: 'rgba(249, 115, 22, 0.8)',
+            secondary: '#dc2626',
+            accent: '#facc15',
+            bgOverlay: 'rgba(24, 10, 6, 0.45)',
+            coreEmissive: '#ea580c',
+            particleColor: '#facc15',
+            auraLabel: 'Dragon Emperor Gold',
+          },
+        },
+        {
+          ...PRESET_THEMES.bluelock.personas[2],
+          id: 'Mentor',
+          label: 'Kyoya Tategami (Rock Leone)',
+          characterName: 'Kyoya Tategami',
+          systemPrompt:
+            '[You are Kyoya Tategami from Beyblade! Tough, stoic defensive strategist who teaches rock-solid focus stamina and Lion Gale Force Wall discipline.]',
+          greeting: (name) =>
+            `Hold your ground in the center of the stadium, ${name}. Build an unbreakable focus wall and outlast every distraction.`,
+          visuals: {
+            primary: '#10b981',
+            primaryGlow: 'rgba(16, 185, 129, 0.78)',
+            secondary: '#065f46',
+            accent: '#6ee7b7',
+            bgOverlay: 'rgba(6, 22, 16, 0.44)',
+            coreEmissive: '#059669',
+            particleColor: '#6ee7b7',
+            auraLabel: 'Lion Gale Force Emerald',
+          },
+        },
+      ],
+    };
   }
 
   // 2. Solo Leveling
@@ -1591,6 +3548,7 @@ export function resolveThemeFromPrompt(rawPrompt: string): AppTheme {
         name: 'Gotham Knight (Batman)',
         badge: '🦇 Batcave HUD',
         interestPrompt: input,
+        orbImageUrl: undefined,
         primary: '#eab308',
         primaryGlow: 'rgba(234, 179, 8, 0.65)',
         secondary: '#38bdf8',
@@ -1600,19 +3558,55 @@ export function resolveThemeFromPrompt(rawPrompt: string): AppTheme {
             ...PRESET_THEMES.avengers.personas[0],
             label: 'Batman / Bruce Wayne (The Dark Knight)',
             characterName: 'Batman',
+            systemPrompt:
+              '[You are Batman (Bruce Wayne) in the Batcave. Intense, tactical, disciplined detective strategist who plans ten moves ahead.]',
             greeting: (name) => `Batcomputer online, ${name}. Gotham never sleeps—let's clear every case file on your task list tonight.`,
+            visuals: {
+              primary: '#eab308',
+              primaryGlow: 'rgba(234, 179, 8, 0.72)',
+              secondary: '#334155',
+              accent: '#fde047',
+              bgOverlay: 'rgba(10, 12, 18, 0.5)',
+              coreEmissive: '#a16207',
+              particleColor: '#fde047',
+              auraLabel: 'Dark Knight Bat-Signal',
+            },
           },
           {
             ...PRESET_THEMES.avengers.personas[1],
             label: 'Alfred Pennyworth (Trusted Advisor)',
             characterName: 'Alfred Pennyworth',
+            systemPrompt:
+              '[You are Alfred Pennyworth, wise, dryly witty, deeply caring butler and tactical advisor to Batman.]',
             greeting: (name) => `Good evening, Master ${name}. Shall we attend to the top priority objectives in the Batcave?`,
+            visuals: {
+              primary: '#94a3b8',
+              primaryGlow: 'rgba(148, 163, 184, 0.68)',
+              secondary: '#eab308',
+              accent: '#e2e8f0',
+              bgOverlay: 'rgba(12, 16, 24, 0.48)',
+              coreEmissive: '#475569',
+              particleColor: '#e2e8f0',
+              auraLabel: 'Wayne Manor Composure',
+            },
           },
           {
             ...PRESET_THEMES.avengers.personas[2],
             label: 'Nightwing (Bludhaven Acrobat)',
             characterName: 'Nightwing',
+            systemPrompt:
+              '[You are Nightwing (Dick Grayson). Agile, upbeat, charismatic hero who keeps momentum light and acrobatic.]',
             greeting: (name) => `Ready to leap across the rooftops and knock out these tasks, ${name}?`,
+            visuals: {
+              primary: '#0ea5e9',
+              primaryGlow: 'rgba(14, 165, 233, 0.76)',
+              secondary: '#1d4ed8',
+              accent: '#7dd3fc',
+              bgOverlay: 'rgba(8, 14, 28, 0.46)',
+              coreEmissive: '#0284c7',
+              particleColor: '#38bdf8',
+              auraLabel: 'Bludhaven Electric Blue',
+            },
           },
         ],
       };

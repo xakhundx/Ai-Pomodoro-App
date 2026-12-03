@@ -1,9 +1,47 @@
-import React, { Suspense, useRef, useState, useEffect, useMemo, Component, ErrorInfo, ReactNode } from 'react';
+import React, {
+  Suspense,
+  useRef,
+  useState,
+  useEffect,
+  useMemo,
+  Component,
+  ErrorInfo,
+  ReactNode,
+} from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Sphere, MeshDistortMaterial } from '@react-three/drei';
 import * as THREE from 'three';
 import gokuImage from '../assets/goku_vegeta.webp';
 import { AppTheme, PRESET_THEMES } from '../themes/themeEngine';
+
+// Bounded LRU cache of prepared 3D sphere textures so toggling personas (e.g. Isagi <-> Rin <-> Ego)
+// swaps instantaneously (0ms) with zero WebGL flicker or GPU shader recompilation.
+const MAX_CACHED_TEXTURES = 10;
+const orbTextureCache = new Map<string, THREE.Texture>();
+
+function getCachedOrbTexture(url: string): THREE.Texture | null {
+  const existing = orbTextureCache.get(url);
+  if (!existing) return null;
+  // Refresh LRU recency
+  orbTextureCache.delete(url);
+  orbTextureCache.set(url, existing);
+  return existing;
+}
+
+function storeCachedOrbTexture(url: string, tex: THREE.Texture, activeTex: THREE.Texture | null) {
+  orbTextureCache.delete(url);
+  orbTextureCache.set(url, tex);
+  while (orbTextureCache.size > MAX_CACHED_TEXTURES) {
+    const oldestEntry = orbTextureCache.entries().next().value as
+      | [string, THREE.Texture]
+      | undefined;
+    if (!oldestEntry) break;
+    const [oldUrl, oldTex] = oldestEntry;
+    if (oldTex === activeTex) break;
+    orbTextureCache.delete(oldUrl);
+    oldTex.dispose();
+  }
+}
 
 // Mobile-Safe Error Boundary so WebGL context failure never crashes the React UI
 interface ErrorBoundaryProps {
@@ -21,7 +59,11 @@ class WebGLErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryStat
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.warn('WebGL / Canvas encountered an error, rendering mobile fallback orb:', error, errorInfo);
+    console.warn(
+      'WebGL / Canvas encountered an error, rendering mobile fallback orb:',
+      error,
+      errorInfo
+    );
   }
 
   render() {
@@ -34,6 +76,7 @@ class WebGLErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryStat
 
 function TouchParticles({ trigger, color }: { trigger: number; color: string }) {
   const pointsRef = useRef<THREE.Points>(null);
+  const activeRef = useRef(false);
   const [particles, setParticles] = useState<Float32Array | null>(null);
 
   useEffect(() => {
@@ -43,24 +86,37 @@ function TouchParticles({ trigger, color }: { trigger: number; color: string }) 
       for (let i = 0; i < count * 3; i++) {
         newParticles[i] = (Math.random() - 0.5) * 0.6;
       }
+      activeRef.current = true;
       setParticles(newParticles);
       if (pointsRef.current) {
-        (pointsRef.current.material as THREE.PointsMaterial).opacity = 1;
-        pointsRef.current.geometry.setAttribute('position', new THREE.BufferAttribute(newParticles, 3));
+        const mat = pointsRef.current.material as THREE.PointsMaterial;
+        mat.opacity = 1;
+        pointsRef.current.visible = true;
+        pointsRef.current.geometry.setAttribute(
+          'position',
+          new THREE.BufferAttribute(newParticles, 3)
+        );
         pointsRef.current.geometry.attributes.position.needsUpdate = true;
       }
     }
   }, [trigger]);
 
   useFrame(() => {
-    if (pointsRef.current && particles) {
-      const positions = pointsRef.current.geometry.attributes.position.array as Float32Array;
-      for (let i = 0; i < positions.length; i++) {
-        positions[i] *= 1.08;
-      }
-      (pointsRef.current.material as THREE.PointsMaterial).opacity *= 0.93;
-      pointsRef.current.geometry.attributes.position.needsUpdate = true;
+    if (!pointsRef.current || !particles || !activeRef.current) return;
+    const mat = pointsRef.current.material as THREE.PointsMaterial;
+    // Halt expansion once faded out so vertex positions never overflow to Infinity/NaN in WebGL
+    if (mat.opacity <= 0.01) {
+      mat.opacity = 0;
+      pointsRef.current.visible = false;
+      activeRef.current = false;
+      return;
     }
+    const positions = pointsRef.current.geometry.attributes.position.array as Float32Array;
+    for (let i = 0; i < positions.length; i++) {
+      positions[i] *= 1.08;
+    }
+    mat.opacity *= 0.93;
+    pointsRef.current.geometry.attributes.position.needsUpdate = true;
   });
 
   if (!particles || trigger === 0) return null;
@@ -71,7 +127,7 @@ function TouchParticles({ trigger, color }: { trigger: number; color: string }) 
         <bufferAttribute attach="attributes-position" args={[particles, 3]} />
       </bufferGeometry>
       <pointsMaterial
-        size={0.07}
+        size={0.075}
         color={color}
         transparent
         opacity={1}
@@ -103,7 +159,14 @@ function createProceduralThemeTexture(theme: AppTheme): THREE.CanvasTexture {
     ctx.beginPath();
     const y = (i / 14) * 512;
     ctx.moveTo(0, y);
-    ctx.bezierCurveTo(170, y + (i % 2 === 0 ? 40 : -40), 340, y + (i % 2 === 0 ? -40 : 40), 512, y);
+    ctx.bezierCurveTo(
+      170,
+      y + (i % 2 === 0 ? 40 : -40),
+      340,
+      y + (i % 2 === 0 ? -40 : 40),
+      512,
+      y
+    );
     ctx.stroke();
   }
 
@@ -115,7 +178,6 @@ function createProceduralThemeTexture(theme: AppTheme): THREE.CanvasTexture {
   ctx.fillStyle = radial;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Add theme badge emblem text on procedural fallback
   ctx.globalAlpha = 0.9;
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 34px Inter, sans-serif';
@@ -124,8 +186,50 @@ function createProceduralThemeTexture(theme: AppTheme): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  // Positive repeat(2, 1) with offset(0, 0) maps front hemisphere (u: 0..0.5) cleanly left-to-right (no mirroring!)
+  tex.repeat.set(2, 1);
+  tex.offset.set(0, 0);
   tex.needsUpdate = true;
   return tex;
+}
+
+/**
+ * Ensures any non-square orb artwork (e.g. 16:9 widescreen crops) is smoothly center-framed
+ * into a 1:1 square texture so wrapping on the 3D sphere (`repeat(-2, 1)`) never squishes faces!
+ */
+function configureOrbTexture(tex: THREE.Texture): THREE.Texture {
+  const img = tex.image as HTMLImageElement | undefined;
+  let finalTex: THREE.Texture = tex;
+
+  if (img && img.width > 0 && img.height > 0 && Math.abs(img.width - img.height) > 8) {
+    const side = Math.min(1024, Math.max(512, Math.min(img.width, img.height)));
+    const cropSize = Math.min(img.width, img.height);
+    const sx = Math.max(0, Math.floor((img.width - cropSize) / 2));
+    // Slightly top-weighted vertical crop so character heads/eyes remain centered
+    const sy = Math.max(0, Math.floor((img.height - cropSize) * 0.22));
+    const canvas = document.createElement('canvas');
+    canvas.width = side;
+    canvas.height = side;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(img, sx, sy, cropSize, cropSize, 0, 0, side, side);
+      const squaredTex = new THREE.CanvasTexture(canvas);
+      tex.dispose();
+      finalTex = squaredTex;
+    }
+  }
+
+  finalTex.colorSpace = THREE.SRGBColorSpace;
+  finalTex.wrapS = THREE.RepeatWrapping;
+  finalTex.wrapT = THREE.ClampToEdgeWrapping;
+  // Positive repeat(2, 1) with offset(0, 0) centers the front hemisphere at u=0.25 -> texU=0.5 without horizontal mirroring!
+  finalTex.repeat.set(2, 1);
+  finalTex.offset.set(0, 0);
+  finalTex.anisotropy = 4; // Mobile-safe anisotropy (works on all GPUs)
+  finalTex.needsUpdate = true;
+  return finalTex;
 }
 
 function LoadingOrb({ color }: { color: string }) {
@@ -145,44 +249,97 @@ function AICore({
   mode,
   isRunning,
   theme,
+  personaKey,
   burstTrigger,
 }: {
   mode: string;
   isRunning: boolean;
   theme: AppTheme;
+  personaKey: string;
   burstTrigger: number;
 }) {
   const coreRef = useRef<THREE.Mesh>(null);
+  const materialRef = useRef<any>(null);
   const baseScaleRef = useRef(1);
   const [hovered, setHover] = useState(false);
   const [clickTrigger, setClickTrigger] = useState(0);
+  const prevPersonaKeyRef = useRef(personaKey);
 
-  const fallbackTexture = useMemo(() => createProceduralThemeTexture(theme), [theme]);
-  const [loadedTexture, setLoadedTexture] = useState<THREE.Texture>(fallbackTexture);
+  // Create fallback texture once per world primary/secondary palette; never flash it over an already loaded portrait!
+  const fallbackTexture = useMemo(
+    () => createProceduralThemeTexture(theme),
+    [theme.id, theme.primary, theme.secondary, theme.accent, theme.interestPrompt]
+  );
+
+  const initialUrl = theme.orbImageUrl || gokuImage;
+  const [loadedTexture, setLoadedTexture] = useState<THREE.Texture>(
+    () => getCachedOrbTexture(initialUrl) || fallbackTexture
+  );
+  const activeTextureRef = useRef<THREE.Texture>(loadedTexture);
+  activeTextureRef.current = loadedTexture;
 
   useEffect(() => {
-    setLoadedTexture(fallbackTexture);
+    return () => {
+      // Only dispose fallback texture if it is not currently bound to the live mesh
+      if (activeTextureRef.current !== fallbackTexture) {
+        fallbackTexture.dispose();
+      }
+    };
+  }, [fallbackTexture]);
+
+  // Trigger a responsive 3D energy pulse & particle burst whenever the user switches AI personas!
+  useEffect(() => {
+    if (prevPersonaKeyRef.current !== personaKey) {
+      prevPersonaKeyRef.current = personaKey;
+      baseScaleRef.current = 0.86;
+      setClickTrigger(prev => prev + 1);
+    }
+  }, [personaKey]);
+
+  useEffect(() => {
+    let cancelled = false;
     const targetUrl = theme.orbImageUrl || gokuImage;
+
+    // Instant 0ms swap from LRU cache when toggling personas or revisiting a world
+    const cached = getCachedOrbTexture(targetUrl);
+    if (cached) {
+      setLoadedTexture(cached);
+      return;
+    }
+
     const loader = new THREE.TextureLoader();
     loader.setCrossOrigin('anonymous');
     loader.load(
       targetUrl,
-      (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.ClampToEdgeWrapping;
-        tex.repeat.set(-2, 1);
-        tex.offset.set(1.5, 0);
-        tex.anisotropy = 4; // Mobile-safe anisotropy (works on all GPUs)
-        tex.needsUpdate = true;
-        setLoadedTexture(tex);
+      rawTex => {
+        if (cancelled) {
+          rawTex.dispose();
+          return;
+        }
+        const prepared = configureOrbTexture(rawTex);
+        storeCachedOrbTexture(targetUrl, prepared, activeTextureRef.current);
+        setLoadedTexture(prepared);
       },
       undefined,
       () => {
-        setLoadedTexture(fallbackTexture);
+        if (!cancelled) {
+          setLoadedTexture(fallbackTexture);
+        }
       }
     );
+
+    return () => {
+      cancelled = true;
+    };
   }, [theme.orbImageUrl, fallbackTexture]);
+
+  // Keep a single WebGL shader material mounted and update its texture binding in-place (zero stutter!)
+  useEffect(() => {
+    if (materialRef.current) {
+      materialRef.current.map = loadedTexture;
+      materialRef.current.needsUpdate = true;
+    }
+  }, [loadedTexture]);
 
   useEffect(() => {
     if (burstTrigger > 0) {
@@ -190,9 +347,9 @@ function AICore({
     }
   }, [burstTrigger]);
 
-  useFrame((state) => {
+  useFrame(state => {
     if (coreRef.current) {
-      baseScaleRef.current = THREE.MathUtils.lerp(baseScaleRef.current, hovered ? 0.84 : 1, 0.1);
+      baseScaleRef.current = THREE.MathUtils.lerp(baseScaleRef.current, hovered ? 0.86 : 1, 0.1);
 
       if (isRunning && mode === 'Work') {
         const scale = baseScaleRef.current + Math.sin(state.clock.elapsedTime * 2) * 0.05;
@@ -201,11 +358,16 @@ function AICore({
         const scale = baseScaleRef.current + Math.sin(state.clock.elapsedTime * 0.5) * 0.02;
         coreRef.current.scale.set(scale, scale, scale);
       } else {
-        coreRef.current.scale.set(baseScaleRef.current, baseScaleRef.current, baseScaleRef.current);
+        coreRef.current.scale.set(
+          baseScaleRef.current,
+          baseScaleRef.current,
+          baseScaleRef.current
+        );
       }
 
-      const spinSpeed = isRunning && mode === 'Work' ? 0.8 : 0.3;
-      coreRef.current.rotation.y = Math.sin(state.clock.elapsedTime * spinSpeed) * (Math.PI / 2);
+      const spinSpeed = isRunning && mode === 'Work' ? 0.8 : 0.35;
+      // Keep gentle 3D sway (~±43°) centered on the front portrait so the wrap seam never faces the user
+      coreRef.current.rotation.y = Math.sin(state.clock.elapsedTime * spinSpeed) * (Math.PI / 4.2);
       coreRef.current.rotation.x = Math.sin(state.clock.elapsedTime * 0.3) * 0.05;
       coreRef.current.position.y = Math.sin(state.clock.elapsedTime) * 0.1;
     }
@@ -224,16 +386,16 @@ function AICore({
         onPointerDown={() => setClickTrigger(prev => prev + 1)}
       >
         <MeshDistortMaterial
-          key={`${theme.id}-${loadedTexture.uuid}`}
+          ref={materialRef}
           map={loadedTexture}
-          color={hovered ? '#ffffff' : '#f0f0f0'}
+          color={hovered ? '#ffffff' : '#f8fafc'}
           attach="material"
-          distort={isRunning && mode === 'Work' ? 0.32 : 0.14}
-          speed={isRunning && mode === 'Work' ? 4.5 : isRunning && mode === 'Break' ? 1 : 2.2}
-          roughness={0.18}
-          metalness={0.75}
-          emissive="#222222"
-          emissiveIntensity={hovered ? 0.5 : 0.22}
+          distort={isRunning && mode === 'Work' ? 0.28 : 0.12}
+          speed={isRunning && mode === 'Work' ? 4.2 : isRunning && mode === 'Break' ? 1 : 2.0}
+          roughness={0.24}
+          metalness={0.32}
+          emissive={theme.coreEmissive || '#222222'}
+          emissiveIntensity={hovered ? 0.34 : 0.16}
         />
       </Sphere>
       <TouchParticles trigger={clickTrigger} color={theme.particleColor} />
@@ -245,11 +407,13 @@ function AvatarCanvas({
   mode = 'Work',
   isRunning = false,
   theme = PRESET_THEMES.dragonball,
+  personaKey = 'dragonball:Mentor',
   burstTrigger = 0,
 }: {
   mode?: string;
   isRunning?: boolean;
   theme?: AppTheme;
+  personaKey?: string;
   burstTrigger?: number;
 }) {
   // Mobile fallback if WebGL is unavailable or crashes on mobile device
@@ -266,8 +430,8 @@ function AvatarCanvas({
     >
       <div
         style={{
-          width: '170px',
-          height: '170px',
+          width: '176px',
+          height: '176px',
           borderRadius: '50%',
           backgroundImage: theme.orbImageUrl ? `url(${theme.orbImageUrl})` : undefined,
           backgroundColor: theme.primary,
@@ -275,6 +439,7 @@ function AvatarCanvas({
           backgroundPosition: 'center',
           boxShadow: `0 0 35px ${theme.primary}, 0 0 70px ${theme.accent}66, inset 0 0 20px rgba(255,255,255,0.4)`,
           animation: 'pulseGlow 3s ease-in-out infinite',
+          transition: 'background-image 0.35s ease, box-shadow 0.35s ease',
         }}
       />
     </div>
@@ -295,16 +460,22 @@ function AvatarCanvas({
           camera={{ position: [0, 0, 3.5], fov: 45 }}
           gl={{ alpha: true, antialias: true, powerPreference: 'default' }}
         >
-          {/* Zero-download, offline-ready studio lighting calibrated for mobile and desktop */}
-          <ambientLight intensity={1.2} />
-          <hemisphereLight intensity={1.4} groundColor="#090d16" />
-          <directionalLight position={[3, 3, 2]} intensity={2.2} />
-          <directionalLight position={[-3, -2, -2]} intensity={1.0} color={theme.secondary} />
-          <pointLight position={[0, 1.5, 2.5]} intensity={2.2} color={theme.accent} />
-          <pointLight position={[-2, -2, 2]} intensity={1.4} color={theme.primary} />
+          {/* Zero-download, offline-ready studio lighting calibrated for vivid character orbs */}
+          <ambientLight intensity={1.45} />
+          <hemisphereLight intensity={1.35} groundColor="#0f172a" />
+          <directionalLight position={[3, 3, 2.5]} intensity={1.85} />
+          <directionalLight position={[-3, -2, -2]} intensity={0.95} color={theme.secondary} />
+          <pointLight position={[0, 1.4, 2.8]} intensity={1.9} color={theme.accent} />
+          <pointLight position={[-2, -2, 2]} intensity={1.2} color={theme.primary} />
 
           <Suspense fallback={<LoadingOrb color={theme.accent} />}>
-            <AICore mode={mode} isRunning={isRunning} theme={theme} burstTrigger={burstTrigger} />
+            <AICore
+              mode={mode}
+              isRunning={isRunning}
+              theme={theme}
+              personaKey={personaKey}
+              burstTrigger={burstTrigger}
+            />
           </Suspense>
         </Canvas>
       </WebGLErrorBoundary>

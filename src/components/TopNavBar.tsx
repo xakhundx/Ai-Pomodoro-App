@@ -2,7 +2,7 @@ import React from 'react';
 import { APP_CONFIG } from '../config/appConfig';
 import type { SoundscapeType } from '../services/soundscapes';
 import type { SpotifyLivePlayback } from '../services/spotifyAuth';
-import type { AppTheme } from '../themes/themeEngine';
+import { AppTheme, PRESET_THEMES } from '../themes/themeEngine';
 import type { FocusMetrics, UserProfile } from '../types/app';
 import { SOUNDSCAPE_LABELS } from '../utils/soundEffects';
 
@@ -277,7 +277,7 @@ const TopNavBar: React.FC<TopNavBarProps> = ({
           background: 'linear-gradient(135deg, rgba(168, 85, 247, 0.28), rgba(59, 130, 246, 0.25))',
           borderColor: '#facc15',
         }}
-        title={`Explore Focus Arena Pro (${APP_CONFIG.PRO_PRICE_DISPLAY}) & All 15+ 4K Worlds`}
+        title={`Explore Focus Arena Pro (${APP_CONFIG.PRO_PRICE_DISPLAY}) & All ${Object.keys(PRESET_THEMES).length}+ 4K Worlds`}
       >
         💎 Pro
       </button>

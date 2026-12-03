@@ -7,10 +7,17 @@ import {
   AppTheme,
   AchievementMilestone,
   PRESET_THEMES,
+  resolveEffectiveTheme,
   resolveThemeFromPrompt,
 } from './themes/themeEngine';
 import { APP_CONFIG } from './config/appConfig';
 import { getOrCreateVisitorId, trackAnonymousEvent } from './services/analytics';
+import {
+  buildStripePaymentLinkUrl,
+  resolvePaymentEndpoint,
+  restoreProSubscriptionByEmail,
+  verifyStripeCheckoutSession,
+} from './services/payments';
 import { soundscapeEngine, SoundscapeType } from './services/soundscapes';
 import {
   SpotifyLivePlayback,
@@ -433,6 +440,9 @@ function App() {
   const [webhookUrl, setWebhookUrl] = useState<string>(
     () => localStorage.getItem('pomodoro-webhook-url') || APP_CONFIG.USER_TRACKING_WEBHOOK_URL
   );
+  const [apiBaseUrl, setApiBaseUrl] = useState<string>(
+    () => localStorage.getItem('pomodoro-api-base-url') || APP_CONFIG.API_BASE_URL
+  );
   const [coachApiUrl, setCoachApiUrl] = useState<string>(
     () => localStorage.getItem('pomodoro-coach-api-url') || APP_CONFIG.COACH_API_URL
   );
@@ -440,32 +450,39 @@ function App() {
   const handleStripeCheckout = useCallback(
     async (plan: 'monthly' | 'annual') => {
       setStripeStatusNotice(null);
-      const directPaymentLink = plan === 'annual' ? stripeAnnualUrl : stripeCheckoutUrl;
+      const rawPaymentLink = plan === 'annual' ? stripeAnnualUrl : stripeCheckoutUrl;
+      const directPaymentLink = buildStripePaymentLinkUrl(rawPaymentLink, {
+        email: currentGmailLower || undefined,
+        visitorId,
+      });
 
-      setStripeCheckoutLoading(true);
-      try {
-        const res = await fetch('/api/create-checkout-session', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            plan,
-            email: currentGmailLower || undefined,
-            visitorId,
-            returnUrl: window.location.origin + window.location.pathname,
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.url) {
-            trackAnonymousEvent('checkout_started', { plan, via: 'stripe_api' });
-            window.location.href = data.url;
-            return;
+      const checkoutEndpoint = resolvePaymentEndpoint('/api/create-checkout-session');
+      if (checkoutEndpoint) {
+        setStripeCheckoutLoading(true);
+        try {
+          const res = await fetch(checkoutEndpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              plan,
+              email: currentGmailLower || undefined,
+              visitorId,
+              returnUrl: window.location.origin + window.location.pathname,
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.url) {
+              trackAnonymousEvent('checkout_started', { plan, via: 'stripe_api' });
+              window.location.href = data.url;
+              return;
+            }
           }
+        } catch {
+          // Fall through cleanly to Stripe Payment Link if configured
+        } finally {
+          setStripeCheckoutLoading(false);
         }
-      } catch {
-        // Static GitHub Pages hosting falls through to Stripe Payment Link
-      } finally {
-        setStripeCheckoutLoading(false);
       }
 
       if (directPaymentLink) {
@@ -476,11 +493,29 @@ function App() {
 
       setStripeStatusNotice(
         isOwner
-          ? 'Add your Stripe Payment Links in Admin Inbox → Creator Integrations to activate live checkout.'
+          ? 'Connect your Vercel backend (with STRIPE_SECRET_KEY) or add Stripe Payment Links in Admin Inbox → Creator Integrations to activate live checkout.'
           : 'Pro checkout is opening soon! In the meantime, enjoy Dragon Ball Super + your 1 Free Bonus World.'
       );
     },
     [stripeAnnualUrl, stripeCheckoutUrl, currentGmailLower, visitorId, isOwner]
+  );
+
+  const handleRestoreProByEmail = useCallback(
+    async (emailInput: string) => {
+      const result = await restoreProSubscriptionByEmail(emailInput);
+      if (result.status === 'active') {
+        unlockProForCurrentUser(result.email || emailInput);
+        setLockedThemeAttempt(null);
+        setStripeStatusNotice(null);
+        setWelcomeThemeBanner(
+          `🎉 Pro Restored! All ${Object.keys(PRESET_THEMES).length}+ 4K Worlds & Dynamic Orbs are unlocked!`
+        );
+        setTimeout(() => setWelcomeThemeBanner(null), 5500);
+        trackAnonymousEvent('pro_unlocked', { via: 'email_restore', plan: result.plan });
+      }
+      return result;
+    },
+    [unlockProForCurrentUser]
   );
 
   const handleOpenBillingPortal = useCallback(async () => {
@@ -488,14 +523,15 @@ function App() {
       window.open(stripePortalUrl, '_blank', 'noopener,noreferrer');
       return;
     }
-    if (currentGmailLower) {
+    const portalEndpoint = resolvePaymentEndpoint('/api/create-portal-session');
+    if (currentGmailLower && portalEndpoint) {
       try {
-        const res = await fetch('/api/create-portal-session', {
+        const res = await fetch(portalEndpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             email: currentGmailLower,
-            returnUrl: window.location.href,
+            returnUrl: window.location.origin + window.location.pathname,
           }),
         });
         if (res.ok) {
@@ -514,36 +550,49 @@ function App() {
     );
   }, [stripePortalUrl, currentGmailLower]);
 
-  // Verify Stripe Return (?pro=success)
+  // Strictly Verify Stripe Return (?pro=success&session_id=cs_... or ?pro=cancelled)
+  const handledProReturnRef = useRef(false);
   useEffect(() => {
+    if (handledProReturnRef.current) return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('pro') === 'success') {
-      const sessionId = params.get('session_id');
-      const activate = (verifiedEmail?: string) => {
-        unlockProForCurrentUser(verifiedEmail || currentGmailLower);
-        setWelcomeThemeBanner(
-          `🎉 Welcome to Focus Arena PRO! All 15+ 4K Worlds & Custom Themes are now unlocked!`
-        );
-        trackAnonymousEvent('pro_unlocked', {
-          via: sessionId ? 'stripe_verified' : 'payment_link',
-        });
-        window.history.replaceState({}, '', window.location.pathname);
-      };
+    const proStatus = params.get('pro');
+    if (!proStatus) return;
 
-      if (sessionId) {
-        fetch(`/api/stripe-webhook?session_id=${encodeURIComponent(sessionId)}`)
-          .then(r => (r.ok ? r.json() : null))
-          .then(data => {
-            if (data?.verified) {
-              activate(data.email || currentGmailLower);
-            } else {
-              activate(currentGmailLower);
-            }
-          })
-          .catch(() => activate(currentGmailLower));
-      } else {
-        activate(currentGmailLower);
-      }
+    handledProReturnRef.current = true;
+    const sessionId = params.get('session_id');
+
+    if (proStatus === 'cancelled') {
+      window.history.replaceState({}, '', window.location.pathname);
+      setStripeStatusNotice('Checkout was cancelled — no charge was made. Enjoy your free worlds anytime!');
+      setShowProModal(true);
+      return;
+    }
+
+    if (proStatus === 'success') {
+      setWelcomeThemeBanner('⏳ Verifying your Stripe Pro checkout...');
+      void verifyStripeCheckoutSession(sessionId).then(result => {
+        window.history.replaceState({}, '', window.location.pathname);
+        if (result.status === 'verified') {
+          unlockProForCurrentUser(result.email || currentGmailLower);
+          setLockedThemeAttempt(null);
+          setStripeStatusNotice(null);
+          setWelcomeThemeBanner(
+            `🎉 Welcome to Focus Arena PRO! All ${Object.keys(PRESET_THEMES).length}+ 4K Worlds & Dynamic Orbs are now unlocked!`
+          );
+          setTimeout(() => setWelcomeThemeBanner(null), 6000);
+          trackAnonymousEvent('pro_unlocked', {
+            via: 'stripe_verified',
+            plan: result.plan,
+          });
+        } else {
+          setWelcomeThemeBanner(null);
+          setStripeStatusNotice(
+            result.message ||
+              'We could not confirm payment yet. If you just subscribed, tap "Restore Pro" below with your receipt email.'
+          );
+          setShowProModal(true);
+        }
+      });
     }
   }, [currentGmailLower, unlockProForCurrentUser]);
 
@@ -805,16 +854,27 @@ function App() {
     }
   }, [isProMember, isOwner, claimedBonusThemeId]);
 
+  const currentPersona = useMemo(
+    () => activeTheme.personas.find(p => p.id === aiPersonality) || activeTheme.personas[0],
+    [activeTheme.personas, aiPersonality]
+  );
+
+  // Dynamically combine active World + active AI Coach Persona orb artwork & color aura!
+  const effectiveTheme = useMemo(
+    () => resolveEffectiveTheme(activeTheme, currentPersona),
+    [activeTheme, currentPersona]
+  );
+
   useEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty('--primary', activeTheme.primary);
-    root.style.setProperty('--primary-glow', activeTheme.primaryGlow);
-    root.style.setProperty('--secondary', activeTheme.secondary);
-    root.style.setProperty('--accent', activeTheme.accent);
-    root.style.setProperty('--bg-overlay', activeTheme.bgOverlay);
-    root.style.setProperty('--bg-gradient', activeTheme.bgCssGradient);
+    root.style.setProperty('--primary', effectiveTheme.primary);
+    root.style.setProperty('--primary-glow', effectiveTheme.primaryGlow);
+    root.style.setProperty('--secondary', effectiveTheme.secondary);
+    root.style.setProperty('--accent', effectiveTheme.accent);
+    root.style.setProperty('--bg-overlay', effectiveTheme.bgOverlay);
+    root.style.setProperty('--bg-gradient', effectiveTheme.bgCssGradient);
     localStorage.setItem('pomodoro-theme-prompt', activeTheme.interestPrompt);
-  }, [activeTheme]);
+  }, [effectiveTheme, activeTheme.interestPrompt]);
 
   // Tasks + Active Pinned Task + 5-Second Non-Destructive Undo Stack
   const [tasks, setTasks] = useState<Task[]>(() => {
@@ -958,15 +1018,10 @@ function App() {
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
 
   const [surveyRating, setSurveyRating] = useState(5);
-  const [surveyFavTheme, setSurveyFavTheme] = useState('Dragon Ball Super');
+  const [surveyFavTheme, setSurveyFavTheme] = useState(PRESET_THEMES.dragonball.name);
   const [surveyThemeRequest, setSurveyThemeRequest] = useState('');
   const [surveyComments, setSurveyComments] = useState('');
   const [surveySubmitted, setSurveySubmitted] = useState(false);
-
-  const currentPersona = useMemo(
-    () => activeTheme.personas.find(p => p.id === aiPersonality) || activeTheme.personas[0],
-    [activeTheme.personas, aiPersonality]
-  );
 
   useEffect(() => {
     localStorage.setItem('assistantName', assistantName);
@@ -1059,9 +1114,14 @@ function App() {
     }
   }, [activeTheme.id, aiPersonality, currentPersona, createInitialGreetingTurn]);
 
-  // Check for newly unlocked Achievement Milestones whenever powerLevel rises
+  // Check for newly unlocked Achievement Milestones ONLY when powerLevel rises
+  // (prevents noisy toast/audio blasts when simply browsing worlds at high power!)
+  const prevPowerLevelRef = useRef<number>(powerLevel);
   useEffect(() => {
-    if (powerLevel <= 0) return;
+    const prevPower = prevPowerLevelRef.current;
+    prevPowerLevelRef.current = powerLevel;
+    if (powerLevel <= 0 || powerLevel <= prevPower) return;
+
     const newlyUnlocked = activeTheme.milestones.filter(
       m => powerLevel >= m.threshold && !unlockedAchievementIds.includes(m.id)
     );
@@ -1481,9 +1541,22 @@ function App() {
     trackAnonymousEvent('user_signed_out');
   }, [visitorId]);
 
-  // 4K World Synthesis Pipeline
+  // 4K World Synthesis Pipeline (tracks & clears timers so rapid theme switching never fires stale paywalls!)
+  const themeGenTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const clearThemeGenTimers = useCallback(() => {
+    for (const id of themeGenTimersRef.current) {
+      clearTimeout(id);
+    }
+    themeGenTimersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => clearThemeGenTimers();
+  }, [clearThemeGenTimers]);
+
   const triggerThemeGenerationWithLoading = useCallback(
     (promptValue: string, overrideGmail?: string, overrideBonusId?: string | null) => {
+      clearThemeGenTimers();
       const clean = promptValue.trim() || 'Dragon Ball';
       setThemePromptInput(clean);
       const resolved = resolveThemeFromPrompt(clean);
@@ -1494,18 +1567,18 @@ function App() {
       setThemeGenProgress(18);
       setThemeGenStage(`Analyzing universe lore & characters for "${clean}"...`);
 
-      setTimeout(() => {
+      const t1 = setTimeout(() => {
         setThemeGenProgress(54);
         setThemeGenStage(`Synthesizing 4K Widescreen Environment (${resolved.name})...`);
       }, 380);
 
-      setTimeout(() => {
+      const t2 = setTimeout(() => {
         setThemeGenProgress(86);
         setThemeGenStage(
           `Rendering 3D Orb Personas (${resolved.personas.map(p => p.characterName).join(', ')})...`
         );
 
-        setTimeout(() => {
+        const t3 = setTimeout(() => {
           setThemeGenProgress(100);
           setActiveTheme(resolved);
           setAiPersonality(resolved.personas[0]?.id || 'Mentor');
@@ -1525,19 +1598,24 @@ function App() {
           if (!unlocked) {
             setLockedThemeAttempt(resolved);
             setWelcomeThemeBanner(
-              `✨ Live Preview: ${resolved.name}! Upgrade to Pro (${APP_CONFIG.PRO_PRICE_DISPLAY}) to unlock all 15+ worlds.`
+              `✨ Live Preview: ${resolved.name}! Upgrade to Pro (${APP_CONFIG.PRO_PRICE_DISPLAY}) to unlock all ${Object.keys(PRESET_THEMES).length}+ worlds.`
             );
-            setTimeout(() => setShowProModal(true), 2800);
+            const tPaywall = setTimeout(() => setShowProModal(true), 2800);
+            themeGenTimersRef.current.push(tPaywall);
           } else {
             setLockedThemeAttempt(null);
             setWelcomeThemeBanner(`✨ Welcome to your 4K World: ${resolved.name}!`);
           }
           playSound('achievement');
-          setTimeout(() => setWelcomeThemeBanner(null), 5500);
+          const tBanner = setTimeout(() => setWelcomeThemeBanner(null), 5500);
+          themeGenTimersRef.current.push(tBanner);
         }, 420);
+        themeGenTimersRef.current.push(t3);
       }, 760);
+
+      themeGenTimersRef.current.push(t1, t2);
     },
-    [isThemeUnlockedForUser]
+    [isThemeUnlockedForUser, clearThemeGenTimers]
   );
 
   const handleClaimBonusWorld = useCallback(
@@ -2162,9 +2240,9 @@ function App() {
     <div
       className={`app-container dbz-bg ${isRunning && mode === 'Work' ? 'focus-mode' : ''}`}
       style={{
-        backgroundImage: activeTheme.bgImageUrl
-          ? `url(${activeTheme.bgImageUrl})`
-          : activeTheme.bgCssGradient,
+        backgroundImage: effectiveTheme.bgImageUrl
+          ? `url(${effectiveTheme.bgImageUrl})`
+          : effectiveTheme.bgCssGradient,
       }}
     >
       {/* 3D Interactive Core Canvas */}
@@ -2186,7 +2264,7 @@ function App() {
                   width: '150px',
                   height: '150px',
                   borderRadius: '50%',
-                  background: `radial-gradient(circle, ${activeTheme.accent}, ${activeTheme.primary} 60%, transparent)`,
+                  background: `radial-gradient(circle, ${effectiveTheme.accent}, ${effectiveTheme.primary} 60%, transparent)`,
                   opacity: 0.45,
                   filter: 'blur(6px)',
                 }}
@@ -2197,7 +2275,8 @@ function App() {
           <AvatarCanvas
             mode={mode}
             isRunning={isRunning}
-            theme={activeTheme}
+            theme={effectiveTheme}
+            personaKey={`${activeTheme.id}:${currentPersona.id}`}
             burstTrigger={burstTrigger}
           />
         </Suspense>
@@ -2728,7 +2807,9 @@ function App() {
         setProBillingCycle={setProBillingCycle}
         stripeCheckoutLoading={stripeCheckoutLoading}
         stripeStatusNotice={stripeStatusNotice}
+        defaultRestoreEmail={currentGmailLower}
         onStripeCheckout={handleStripeCheckout}
+        onRestoreProByEmail={handleRestoreProByEmail}
         onOpenBillingPortal={handleOpenBillingPortal}
         onOpenThemeModal={() => setShowThemeModal(true)}
         onOpenLegalModal={kind => setShowLegalModal(kind)}
@@ -2754,6 +2835,8 @@ function App() {
         setStripePortalUrl={setStripePortalUrl}
         webhookUrl={webhookUrl}
         setWebhookUrl={setWebhookUrl}
+        apiBaseUrl={apiBaseUrl}
+        setApiBaseUrl={setApiBaseUrl}
         coachApiUrl={coachApiUrl}
         setCoachApiUrl={setCoachApiUrl}
       />

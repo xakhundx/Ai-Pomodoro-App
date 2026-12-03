@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { APP_CONFIG } from '../../config/appConfig';
-import type { AppTheme } from '../../themes/themeEngine';
+import { AppTheme, PRESET_THEMES } from '../../themes/themeEngine';
+import type { RestoreProResult } from '../../services/payments';
 
 interface ProModalProps {
   open: boolean;
@@ -13,7 +14,9 @@ interface ProModalProps {
   setProBillingCycle: (cycle: 'monthly' | 'annual') => void;
   stripeCheckoutLoading: boolean;
   stripeStatusNotice: string | null;
+  defaultRestoreEmail?: string;
   onStripeCheckout: (plan: 'monthly' | 'annual') => void;
+  onRestoreProByEmail: (email: string) => Promise<RestoreProResult>;
   onOpenBillingPortal: () => void;
   onOpenThemeModal: () => void;
   onOpenLegalModal: (kind: 'privacy' | 'terms' | 'refund') => void;
@@ -30,12 +33,48 @@ const ProModal: React.FC<ProModalProps> = ({
   setProBillingCycle,
   stripeCheckoutLoading,
   stripeStatusNotice,
+  defaultRestoreEmail = '',
   onStripeCheckout,
+  onRestoreProByEmail,
   onOpenBillingPortal,
   onOpenThemeModal,
   onOpenLegalModal,
 }) => {
+  const [showRestoreBox, setShowRestoreBox] = useState(false);
+  const [restoreEmailInput, setRestoreEmailInput] = useState(defaultRestoreEmail);
+  const [restoreLoading, setRestoreLoading] = useState(false);
+  const [restoreFeedback, setRestoreFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setRestoreFeedback(null);
+      if (defaultRestoreEmail) {
+        setRestoreEmailInput(prev => prev || defaultRestoreEmail);
+      }
+    }
+  }, [open, defaultRestoreEmail]);
+
   if (!open) return null;
+
+  const totalWorlds = Object.keys(PRESET_THEMES).length;
+
+  const handleRestoreSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRestoreLoading(true);
+    setRestoreFeedback(null);
+    try {
+      const result = await onRestoreProByEmail(restoreEmailInput);
+      setRestoreFeedback({
+        ok: result.status === 'active',
+        text: result.message,
+      });
+    } finally {
+      setRestoreLoading(false);
+    }
+  };
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -51,7 +90,7 @@ const ProModal: React.FC<ProModalProps> = ({
           <div>
             <h2>⚡ Focus Arena Pro</h2>
             <div style={{ fontSize: '0.78rem', color: 'var(--accent)', marginTop: '2px' }}>
-              Unlock all 15+ 4K Worlds, Deep Focus Tools &amp; Priority Upgrades
+              Unlock all {totalWorlds}+ 4K Worlds, Persona-Reactive Orbs &amp; Priority Upgrades
             </div>
           </div>
           <button
@@ -85,7 +124,8 @@ const ProModal: React.FC<ProModalProps> = ({
               <div style={{ fontSize: '0.78rem', color: '#e2e8f0', marginTop: '2px' }}>
                 Free includes Dragon Ball Super + 1 Bonus Paid World. Upgrade for just{' '}
                 <strong>{APP_CONFIG.PRO_PRICE_DISPLAY}</strong> (or{' '}
-                <strong>{APP_CONFIG.PRO_ANNUAL_PRICE_DISPLAY}</strong>) to unlock all 15+ worlds!
+                <strong>{APP_CONFIG.PRO_ANNUAL_PRICE_DISPLAY}</strong>) to unlock all {totalWorlds}+
+                worlds!
               </div>
             </div>
             <button
@@ -136,10 +176,10 @@ const ProModal: React.FC<ProModalProps> = ({
                 <strong>2 Free 4K Worlds Forever</strong>: Dragon Ball Super +{' '}
                 <strong>1 Bonus Paid World</strong> of your choice
               </li>
+              <li>Persona-Reactive 3D Orb &amp; AI Coach Chat</li>
               <li>Smart Pomodoro Timer (25/5, 50/10, 90/20 + Auto-Next)</li>
               <li>Voice-to-Task Microphone + Instant Focus Sounds</li>
-              <li>Daily Focus Streak &amp; 7-Day Study Stats</li>
-              <li>Private Guest Mode (No Email Needed)</li>
+              <li>Daily Focus Streak &amp; Private Guest Mode</li>
             </ul>
             <button
               type="button"
@@ -178,17 +218,17 @@ const ProModal: React.FC<ProModalProps> = ({
               }}
             >
               <li>
-                <strong>All 15+ 4K Worlds &amp; AI World Creator</strong>: Unlimited switching across{' '}
+                <strong>All {totalWorlds}+ 4K Worlds &amp; Custom World Creator</strong>: Anime,
+                Music, Gaming, TV &amp; Gym — including{' '}
                 <em>
-                  Blue Lock, Solo Leveling, Demon Slayer, Jujutsu Kaisen, One Piece, F1, Avengers,
-                  The Last of Us, Attack on Titan, Walking Dead, Cyberpunk, Naruto, Black Clover,
-                  Dark Fantasy
+                  Juice WRLD 999, Blue Lock, Stranger Things, Minecraft, GTA VI, God of War,
+                  Avengers, Formula 1, Solo Leveling, Demon Slayer, JJK, Iron Temple Gym
                 </em>{' '}
-                &amp; custom worlds!
+                &amp; more!
               </li>
-              <li>Spotify &amp; Apple Music Player + Built-In Focus Sounds</li>
-              <li>Microsoft OneNote &amp; Calendar Sync</li>
-              <li>PRO Golden Badge &amp; Priority New Worlds</li>
+              <li>Every Dynamic Persona-Reactive 3D Orb &amp; Aura</li>
+              <li>Spotify &amp; Apple Music Player + OneNote &amp; Calendar Sync</li>
+              <li>PRO Golden Badge, Cross-Device Restore &amp; All Future Worlds</li>
             </ul>
 
             {isProMember ? (
@@ -200,7 +240,7 @@ const ProModal: React.FC<ProModalProps> = ({
                     onOpenThemeModal();
                   }}
                 >
-                  ✨ Open All 15+ 4K Worlds (Pro Active)
+                  ✨ Open All {totalWorlds}+ 4K Worlds (Pro Active)
                 </button>
                 {!isOwner && (
                   <button
@@ -230,8 +270,84 @@ const ProModal: React.FC<ProModalProps> = ({
           </div>
         </div>
 
+        {/* Already Subscribed? 1-Click Cross-Device Restore */}
+        {!isProMember && (
+          <div
+            style={{
+              padding: '0.7rem 0.9rem',
+              borderRadius: '12px',
+              background: 'rgba(255,255,255,0.03)',
+              border: '1px solid rgba(255,255,255,0.1)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+            }}
+          >
+            <button
+              type="button"
+              className="footer-link-btn"
+              style={{
+                alignSelf: 'flex-start',
+                fontSize: '0.77rem',
+                color: '#7dd3fc',
+                textDecoration: 'underline',
+              }}
+              onClick={() => {
+                setShowRestoreBox(prev => !prev);
+                setRestoreFeedback(null);
+              }}
+            >
+              {showRestoreBox
+                ? 'Hide Restore Pro ▴'
+                : 'Already upgraded on another device? Restore Pro ▾'}
+            </button>
+
+            {showRestoreBox && (
+              <form
+                onSubmit={handleRestoreSubmit}
+                style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
+              >
+                <input
+                  type="email"
+                  className="input-field"
+                  aria-label="Email address used during Stripe checkout"
+                  placeholder="Enter the email on your Stripe receipt..."
+                  value={restoreEmailInput}
+                  onChange={e => setRestoreEmailInput(e.target.value)}
+                  required
+                  style={{ flex: 1, minWidth: '200px', padding: '0.52rem 0.75rem', fontSize: '0.82rem' }}
+                />
+                <button
+                  type="submit"
+                  disabled={restoreLoading}
+                  style={{ padding: '0.52rem 1rem', fontSize: '0.8rem' }}
+                >
+                  {restoreLoading ? 'Checking...' : '✓ Restore Pro'}
+                </button>
+              </form>
+            )}
+
+            {restoreFeedback && (
+              <div
+                role="status"
+                aria-live="polite"
+                style={{
+                  fontSize: '0.77rem',
+                  fontWeight: 600,
+                  color: restoreFeedback.ok ? '#86efac' : '#fde047',
+                }}
+              >
+                {restoreFeedback.ok ? '✓ ' : 'ℹ️ '}
+                {restoreFeedback.text}
+              </div>
+            )}
+          </div>
+        )}
+
         {stripeStatusNotice && (
           <div
+            role="status"
+            aria-live="polite"
             style={{
               padding: '0.65rem 0.85rem',
               borderRadius: '10px',

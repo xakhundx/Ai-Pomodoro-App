@@ -123,7 +123,17 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({
           <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '-4px' }}>
             Dragon Ball Super is always included free — choose 1 additional 4K world below:
           </div>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '2px' }}>
+          <div
+            style={{
+              display: 'flex',
+              gap: '6px',
+              flexWrap: 'wrap',
+              marginTop: '2px',
+              maxHeight: '108px',
+              overflowY: 'auto',
+              padding: '2px 4px 2px 0',
+            }}
+          >
             {Object.values(PRESET_THEMES)
               .filter(p => p.id !== 'dragonball')
               .map(preset => {

@@ -19,13 +19,70 @@ interface AiCoachPanelProps {
   onToggleLeftPanel: () => void;
 }
 
+const SHORT_NAME_OVERRIDES: Record<string, string> = {
+  'Isagi Yoichi': 'Isagi',
+  'Rin Itoshi': 'Rin',
+  'Jinpachi Ego': 'Ego',
+  'Iron Man': 'Stark',
+  'Tony Stark': 'Stark',
+  'Captain America': 'Cap',
+  'Chief Jim Hopper': 'Hopper',
+  'Steve & Dustin': 'Scoops',
+  '999 Studio Flow': '999',
+  'Midnight Freestyle': 'Hype',
+  'Abyssal Grind': 'Grind',
+  'End Speedrunner': 'Speedrun',
+  'Vice City Fixer': 'Fixer',
+  'Golden Era Legend': 'Golden',
+  'PR Beast Mode': 'Beast',
+  'Stoic Iron Monk': 'Stoic',
+  'Sung Jin-Woo': 'Jin-Woo',
+  'Blood-Red Igris': 'Igris',
+  'Satoru Gojo': 'Gojo',
+  'Ryomen Sukuna': 'Sukuna',
+  'Yuji Itadori': 'Yuji',
+  'Alfred Pennyworth': 'Alfred',
+  'Byakuya Kuchiki': 'Byakuya',
+  'Ichigo Kurosaki': 'Ichigo',
+  'Sosuke Aizen': 'Aizen',
+  'Grandpa Max': 'Max',
+  'Ben Tennyson': 'Ben 10',
+  'Gwen Tennyson': 'Gwen',
+  'King of Monsters': 'Titan',
+  'Monarch Lead': 'Monarch',
+  'Titan Tracker': 'Scout',
+  'Gingka Hagane': 'Gingka',
+  'Kyoya Tategami': 'Kyoya',
+  'Michael Jackson': 'MJ',
+  'Studio Maestro': 'Maestro',
+  'Moonwalk Legend': 'Stage',
+  'Studio Producer': 'Mix',
+  'The Weeknd': 'XO',
+  'XO Producer': 'Synth',
+  'Post Malone': 'Posty',
+  'Tour Hype': 'Tour',
+  'Rick Grimes': 'Rick',
+  'Daryl Dixon': 'Daryl',
+  'Carol Peletier': 'Carol',
+  'Max Verstappen': 'Max',
+  'Lewis Hamilton': 'Lewis',
+  'Charles Leclerc': 'Charles',
+};
+
+function getShortPersonaName(persona: PersonaOption): string {
+  const clean = persona.characterName.split('(')[0].trim();
+  if (SHORT_NAME_OVERRIDES[clean]) return SHORT_NAME_OVERRIDES[clean];
+  if (clean.length <= 8) return clean;
+  return clean.split(' ')[0];
+}
+
 const AiCoachPanel: React.FC<AiCoachPanelProps> = ({
   isOpen,
   isTasksExpanded,
   assistantName,
   onAssistantNameChange,
   activeTheme,
-  aiPersonality,
+  aiPersonality: _aiPersonality,
   onPersonalityChange,
   currentPersona,
   chatHistory,
@@ -38,6 +95,7 @@ const AiCoachPanel: React.FC<AiCoachPanelProps> = ({
   const [isEditingName, setIsEditingName] = useState(false);
   const [userInput, setUserInput] = useState('');
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const personaButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({
@@ -100,32 +158,70 @@ const AiCoachPanel: React.FC<AiCoachPanelProps> = ({
           </h2>
         )}
 
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <label htmlFor="persona-select" style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-            Coach:
-          </label>
-          <select
-            id="persona-select"
-            aria-label="Choose AI coach persona"
-            value={aiPersonality}
-            onChange={e => onPersonalityChange(e.target.value)}
-            style={{
-              background: 'rgba(255,255,255,0.06)',
-              color: 'white',
-              border: '1px solid var(--glass-border)',
-              padding: '6px 10px',
-              borderRadius: '8px',
-              fontSize: '0.82rem',
-              cursor: 'pointer',
-              flex: 1,
-            }}
-          >
-            {activeTheme.personas.map(p => (
-              <option key={p.id} value={p.id} style={{ color: 'black' }}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+        {/* Interactive Persona-Reactive Orb Switcher */}
+        <div
+          className="persona-switcher-row"
+          role="radiogroup"
+          aria-label="Choose your AI coach and 3D orb aura"
+        >
+          {activeTheme.personas.map((p, idx) => {
+            const isSelected = p.id === currentPersona.id;
+            const thumbUrl = p.visuals?.orbImageUrl || activeTheme.orbImageUrl;
+            const chipPrimary = p.visuals?.primary || activeTheme.primary;
+            return (
+              <button
+                key={p.id}
+                ref={el => {
+                  personaButtonRefs.current[idx] = el;
+                }}
+                type="button"
+                role="radio"
+                tabIndex={isSelected ? 0 : -1}
+                aria-checked={isSelected}
+                aria-label={`Switch coach and 3D orb to ${p.label}`}
+                title={`${p.label}${p.visuals?.auraLabel ? ` • ${p.visuals.auraLabel}` : ''}`}
+                className={`persona-orb-chip ${isSelected ? 'active' : ''}`}
+                style={
+                  isSelected
+                    ? {
+                        borderColor: chipPrimary,
+                        boxShadow: `0 0 14px ${p.visuals?.primaryGlow || activeTheme.primaryGlow}`,
+                      }
+                    : undefined
+                }
+                onClick={() => onPersonalityChange(p.id)}
+                onKeyDown={e => {
+                  if (
+                    e.key === 'ArrowRight' ||
+                    e.key === 'ArrowDown' ||
+                    e.key === 'ArrowLeft' ||
+                    e.key === 'ArrowUp'
+                  ) {
+                    e.preventDefault();
+                    const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+                    const nextIdx =
+                      (idx + dir + activeTheme.personas.length) % activeTheme.personas.length;
+                    const nextPersona = activeTheme.personas[nextIdx];
+                    if (nextPersona) {
+                      onPersonalityChange(nextPersona.id);
+                      personaButtonRefs.current[nextIdx]?.focus();
+                    }
+                  }
+                }}
+              >
+                <span
+                  className="persona-orb-thumb"
+                  aria-hidden="true"
+                  style={{
+                    backgroundImage: thumbUrl ? `url(${thumbUrl})` : undefined,
+                    borderColor: chipPrimary,
+                    boxShadow: isSelected ? `0 0 10px ${chipPrimary}` : 'none',
+                  }}
+                />
+                <span className="persona-orb-name">{getShortPersonaName(p)}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Multi-Turn AI Coach Chat Thread */}
@@ -136,26 +232,36 @@ const AiCoachPanel: React.FC<AiCoachPanelProps> = ({
               justifyContent: 'space-between',
               alignItems: 'center',
               gap: '6px',
-              paddingBottom: '4px',
+              paddingBottom: '5px',
               borderBottom: '1px solid rgba(255,255,255,0.08)',
             }}
           >
-            <span
-              style={{
-                fontSize: '0.72rem',
-                color: 'var(--accent)',
-                fontWeight: 800,
-                letterSpacing: '0.5px',
-                textTransform: 'uppercase',
-              }}
-            >
-              {currentPersona.characterName} • {activeTheme.badge}
-            </span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', minWidth: 0 }}>
+              <span
+                style={{
+                  fontSize: '0.72rem',
+                  color: 'var(--accent)',
+                  fontWeight: 800,
+                  letterSpacing: '0.5px',
+                  textTransform: 'uppercase',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {currentPersona.characterName} • {activeTheme.badge}
+              </span>
+              {currentPersona.visuals?.auraLabel && (
+                <span style={{ fontSize: '0.64rem', color: 'rgba(203, 213, 225, 0.78)' }}>
+                  ✨ Active Orb Aura: {currentPersona.visuals.auraLabel}
+                </span>
+              )}
+            </div>
             {chatHistory.length > 1 && (
               <button
                 type="button"
                 className="footer-link-btn"
-                style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}
+                style={{ fontSize: '0.68rem', color: 'var(--text-muted)', flexShrink: 0 }}
                 onClick={onResetChat}
                 title="Reset conversation"
               >
@@ -195,7 +301,13 @@ const AiCoachPanel: React.FC<AiCoachPanelProps> = ({
               >
                 {turn.text}
               </div>
-              <span style={{ fontSize: '0.64rem', color: 'rgba(203, 213, 225, 0.65)', padding: '0 4px' }}>
+              <span
+                style={{
+                  fontSize: '0.64rem',
+                  color: 'rgba(203, 213, 225, 0.65)',
+                  padding: '0 4px',
+                }}
+              >
                 {turn.sender === 'user' ? 'You' : turn.author} • {turn.timestamp}
               </span>
             </div>

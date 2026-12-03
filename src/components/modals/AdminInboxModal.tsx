@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { APP_CONFIG } from '../../config/appConfig';
 import { resetCoachEndpointCache } from '../../services/gemini';
+import { resolveBackendOrigin } from '../../services/payments';
 import { getSpotifyRedirectUri } from '../../services/spotifyAuth';
 import type { AdminNotification } from '../../types/app';
 
@@ -24,6 +25,8 @@ interface AdminInboxModalProps {
   setStripePortalUrl: (val: string) => void;
   webhookUrl: string;
   setWebhookUrl: (val: string) => void;
+  apiBaseUrl: string;
+  setApiBaseUrl: (val: string) => void;
   coachApiUrl: string;
   setCoachApiUrl: (val: string) => void;
 }
@@ -48,6 +51,8 @@ const AdminInboxModal: React.FC<AdminInboxModalProps> = ({
   setStripePortalUrl,
   webhookUrl,
   setWebhookUrl,
+  apiBaseUrl,
+  setApiBaseUrl,
   coachApiUrl,
   setCoachApiUrl,
 }) => {
@@ -56,6 +61,11 @@ const AdminInboxModal: React.FC<AdminInboxModalProps> = ({
 
   if (!isOwner || !open) return null;
 
+  const backendActive = resolveBackendOrigin() !== null;
+  const hasStripeLinks = Boolean(stripeCheckoutUrl.trim() || stripeAnnualUrl.trim());
+  const hasSupabase = Boolean(supabaseUrlInput.trim() && supabaseAnonInput.trim());
+  const hasSpotify = Boolean(spotifyClientId.trim());
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
@@ -63,7 +73,7 @@ const AdminInboxModal: React.FC<AdminInboxModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Owner Admin Panel"
-        style={{ maxWidth: '620px' }}
+        style={{ maxWidth: '640px' }}
         onClick={e => e.stopPropagation()}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -98,7 +108,7 @@ const AdminInboxModal: React.FC<AdminInboxModalProps> = ({
             className={`theme-chip ${adminInboxTab === 'setup' ? 'selected' : ''}`}
             onClick={() => setAdminInboxTab('setup')}
           >
-            ⚙️ Creator Integrations
+            ⚙️ Creator Integrations &amp; Launch
           </button>
         </div>
 
@@ -208,18 +218,41 @@ const AdminInboxModal: React.FC<AdminInboxModalProps> = ({
               display: 'flex',
               flexDirection: 'column',
               gap: '12px',
-              maxHeight: '420px',
+              maxHeight: '430px',
               overflowY: 'auto',
               paddingRight: '4px',
             }}
           >
-            <p style={{ margin: 0, fontSize: '0.8rem', color: '#cbd5e1', lineHeight: 1.45 }}>
-              Configure these <strong>once</strong> as the app creator (or paste them into{' '}
-              <code>src/config/appConfig.ts</code> so they work for all visitors automatically).
-              Normal users will only ever see simple 1-click buttons!
-            </p>
+            {/* Creator Launch & Monetization Readiness Checklist */}
+            <div
+              style={{
+                padding: '0.8rem 0.9rem',
+                borderRadius: '12px',
+                background: 'rgba(34, 197, 94, 0.08)',
+                border: '1px solid rgba(74, 222, 128, 0.35)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '5px',
+                fontSize: '0.75rem',
+              }}
+            >
+              <div style={{ fontWeight: 800, color: '#86efac', fontSize: '0.8rem' }}>
+                🚀 Launch &amp; Monetization Readiness
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', color: '#e2e8f0' }}>
+                <span>{backendActive ? '✅' : '⚠️'} Vercel API Backend</span>
+                <span>{backendActive || hasStripeLinks ? '✅' : '⚠️'} Stripe Pro Checkout</span>
+                <span>{hasSupabase ? '✅' : '⚠️'} Supabase Cloud Sync</span>
+                <span>{hasSpotify ? '✅' : '⚠️'} Spotify 1-Click Login</span>
+              </div>
+              <div style={{ color: '#cbd5e1', fontSize: '0.71rem', lineHeight: 1.4 }}>
+                Tip: Deploying this repo on <strong>Vercel</strong> (free tier) activates{' '}
+                <code>/api/coach</code> (Gemini 2.5 Flash), <code>/api/create-checkout-session</code>,{' '}
+                <code>/api/stripe-webhook</code>, and 1-click Pro Restore automatically!
+              </div>
+            </div>
 
-            {/* 1. Live AI Coach Serverless Endpoint (Gemini 2.5 Flash via Vercel /api/coach) */}
+            {/* 1. Unified Vercel Backend Origin (Powers AI Coach + Verified Stripe Payments!) */}
             <div
               style={{
                 padding: '0.85rem',
@@ -232,19 +265,30 @@ const AdminInboxModal: React.FC<AdminInboxModalProps> = ({
               }}
             >
               <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#e9d5ff' }}>
-                🤖 Live Gemini 2.5 Flash Coach Backend (<code>/api/coach</code>)
+                🌐 Vercel Backend URL (Gemini AI Coach + Live Stripe Verification)
               </div>
               <div style={{ fontSize: '0.72rem', color: '#cbd5e1', lineHeight: 1.4 }}>
-                On Vercel, set server-side env var <code>GEMINI_API_KEY</code> and{' '}
-                <code>/api/coach</code> activates automatically (key stays 100% hidden on the
-                server). When hosted on GitHub Pages, optionally paste your Vercel{' '}
-                <code>/api/coach</code> URL below—otherwise the upgraded offline persona engine runs
-                seamlessly.
+                When deployed directly on Vercel, leave blank (same-origin <code>/api/*</code> is
+                used automatically). If serving frontend on GitHub Pages, paste your Vercel app
+                origin below (or set <code>APP_CONFIG.API_BASE_URL</code>) to power BOTH live Gemini
+                2.5 Flash coaching and verified Stripe checkout!
               </div>
               <input
                 type="url"
                 className="input-field"
-                placeholder="Optional Vercel Coach URL (e.g. https://your-app.vercel.app/api/coach)"
+                placeholder="Vercel Backend Origin (e.g. https://focus-arena.vercel.app)"
+                value={apiBaseUrl}
+                onChange={e => {
+                  setApiBaseUrl(e.target.value);
+                  localStorage.setItem('pomodoro-api-base-url', e.target.value);
+                  resetCoachEndpointCache();
+                }}
+                style={{ padding: '0.5rem 0.7rem', fontSize: '0.78rem' }}
+              />
+              <input
+                type="url"
+                className="input-field"
+                placeholder="Optional custom /api/coach override URL"
                 value={coachApiUrl}
                 onChange={e => {
                   setCoachApiUrl(e.target.value);
@@ -271,8 +315,8 @@ const AdminInboxModal: React.FC<AdminInboxModalProps> = ({
                 🎧 1-Click Spotify Login (For All Users)
               </div>
               <div style={{ fontSize: '0.72rem', color: '#cbd5e1', lineHeight: 1.4 }}>
-                Once you add your single Spotify App Client ID (from{' '}
-                <code>developer.spotify.com/dashboard</code>), every normal user simply sees a green{' '}
+                Add your single Spotify App Client ID (from{' '}
+                <code>developer.spotify.com/dashboard</code>) so normal users see a green{' '}
                 <strong>&ldquo;Log in with Spotify&rdquo;</strong> button!
               </div>
               <div
@@ -355,7 +399,7 @@ const AdminInboxModal: React.FC<AdminInboxModalProps> = ({
               />
             </div>
 
-            {/* 4. Stripe Pro Checkout Links */}
+            {/* 4. Stripe Pro Fallback Payment Links */}
             <div
               style={{
                 padding: '0.85rem',
@@ -368,7 +412,12 @@ const AdminInboxModal: React.FC<AdminInboxModalProps> = ({
               }}
             >
               <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#fef08a' }}>
-                💳 Stripe Pro Payment Links ($1.99/mo &amp; $14.99/yr)
+                💳 Stripe Payment Links Fallback ($1.99/mo &amp; $14.99/yr)
+              </div>
+              <div style={{ fontSize: '0.71rem', color: '#cbd5e1', lineHeight: 1.4 }}>
+                Set your Stripe Payment Link redirect URL to{' '}
+                <code>?pro=success&amp;session_id=&#123;CHECKOUT_SESSION_ID&#125;</code> so
+                purchases verify securely against <code>/api/stripe-webhook</code>!
               </div>
               <input
                 type="url"
