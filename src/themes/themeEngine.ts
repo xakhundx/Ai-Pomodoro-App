@@ -26,6 +26,9 @@ import jjkBg from '../assets/jjk_bg.webp';
 import jjkOrb from '../assets/jjk_orb.webp';
 import tlouBg from '../assets/tlou_bg.webp';
 import tlouOrb from '../assets/tlou_orb.webp';
+import tlouJoelOrb from '../assets/tlou_joel_orb.webp';
+import tlouEllieOrb from '../assets/tlou_ellie_orb.webp';
+import tlouTommyOrb from '../assets/tlou_tommy_orb.webp';
 import avengersBg from '../assets/avengers_bg.webp';
 import avengersOrb from '../assets/avengers_orb.webp';
 import avengersIronmanOrb from '../assets/avengers_ironman_orb.webp';
@@ -44,6 +47,8 @@ import bluelockRinOrb from '../assets/bluelock_rin_orb.webp';
 import bluelockEgoOrb from '../assets/bluelock_ego_orb.webp';
 import juicewrldBg from '../assets/juicewrld_bg.webp';
 import juicewrldOrb from '../assets/juicewrld_orb.webp';
+import juicewrldFlowOrb from '../assets/juicewrld_flow_orb.webp';
+import juicewrldHypeOrb from '../assets/juicewrld_hype_orb.webp';
 import strangerthingsBg from '../assets/strangerthings_bg.webp';
 import strangerthingsOrb from '../assets/strangerthings_orb.webp';
 import minecraftBg from '../assets/minecraft_bg.webp';
@@ -52,6 +57,9 @@ import gtaviBg from '../assets/gtavi_bg.webp';
 import gtaviOrb from '../assets/gtavi_orb.webp';
 import godofwarBg from '../assets/godofwar_bg.webp';
 import godofwarOrb from '../assets/godofwar_orb.webp';
+import godofwarKratosOrb from '../assets/godofwar_kratos_orb.webp';
+import godofwarMimirOrb from '../assets/godofwar_mimir_orb.webp';
+import godofwarAtreusOrb from '../assets/godofwar_atreus_orb.webp';
 import gymBg from '../assets/gym_bg.webp';
 import gymOrb from '../assets/gym_orb.webp';
 
@@ -881,7 +889,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     interestPrompt: 'The Last of Us',
     isProCustom: true,
     bgImageUrl: tlouBg,
-    orbImageUrl: tlouOrb,
+    orbImageUrl: tlouJoelOrb || tlouOrb,
     primary: '#16a34a',
     primaryGlow: 'rgba(22, 163, 74, 0.65)',
     secondary: '#ca8a04',
@@ -913,6 +921,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `9,000 Survival Power, ${name}! No matter what this world throws at us, you endure and survive!`,
         visuals: {
+          orbImageUrl: tlouJoelOrb,
           primary: '#16a34a',
           primaryGlow: 'rgba(22, 163, 74, 0.72)',
           secondary: '#ca8a04',
@@ -943,6 +952,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `WOAH!! 9,000 Survival Power, ${name}!! You found the light and conquered the entire Quarantine Zone!!`,
         visuals: {
+          orbImageUrl: tlouEllieOrb,
           primary: '#eab308',
           primaryGlow: 'rgba(234, 179, 8, 0.74)',
           secondary: '#16a34a',
@@ -973,6 +983,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `9,000 Survival Power, ${name}! Best sharpshooter in Jackson—nothing gets past you!`,
         visuals: {
+          orbImageUrl: tlouTommyOrb,
           primary: '#0ea5e9',
           primaryGlow: 'rgba(14, 165, 233, 0.7)',
           secondary: '#64748b',
@@ -1984,7 +1995,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     interestPrompt: 'Juice WRLD / 999',
     isProCustom: true,
     bgImageUrl: juicewrldBg,
-    orbImageUrl: juicewrldOrb,
+    orbImageUrl: juicewrldFlowOrb,
     primary: '#c026d3',
     primaryGlow: 'rgba(192, 38, 211, 0.76)',
     secondary: '#38bdf8',
@@ -2019,6 +2030,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         over9000Quote: (name) =>
           `999 TO 9,000!! ${name}, YOU JUST WENT MULTI-PLATINUM!! LEGENDS NEVER DIE!!`,
         visuals: {
+          orbImageUrl: juicewrldFlowOrb,
           primary: '#c026d3',
           primaryGlow: 'rgba(192, 38, 211, 0.78)',
           secondary: '#38bdf8',
@@ -2052,6 +2064,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         over9000Quote: (name) =>
           `DIAMOND RECORD CERTIFIED!! ${name} JUST HIT 9,000 999 ENERGY!! UNSTOPPABLE!!`,
         visuals: {
+          orbImageUrl: juicewrldHypeOrb,
           primary: '#38bdf8',
           primaryGlow: 'rgba(56, 189, 248, 0.76)',
           secondary: '#a855f7',
@@ -2085,6 +2098,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         over9000Quote: (name) =>
           `9,000 ENERGY, ${name}. You turned pure pressure into a legendary focus run.`,
         visuals: {
+          orbImageUrl: juicewrldOrb,
           primary: '#7c3aed',
           primaryGlow: 'rgba(124, 58, 237, 0.78)',
           secondary: '#db2777',
@@ -2500,7 +2514,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     interestPrompt: 'God of War / Kratos',
     isProCustom: true,
     bgImageUrl: godofwarBg,
-    orbImageUrl: godofwarOrb,
+    orbImageUrl: godofwarKratosOrb,
     primary: '#ea580c',
     primaryGlow: 'rgba(234, 88, 12, 0.74)',
     secondary: '#38bdf8',
@@ -2535,6 +2549,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         over9000Quote: (name) =>
           `9,000 SPARTAN RAGE, ${name}. You have conquered yourself—truly worthy of the Nine Realms.`,
         visuals: {
+          orbImageUrl: godofwarKratosOrb,
           primary: '#ea580c',
           primaryGlow: 'rgba(234, 88, 12, 0.78)',
           secondary: '#dc2626',
@@ -2568,6 +2583,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         over9000Quote: (name) =>
           `BY THE BIFROST!! 9,000 POWER, ${name}!! Even the Smartest Man Alive is impressed!!`,
         visuals: {
+          orbImageUrl: godofwarMimirOrb,
           primary: '#eab308',
           primaryGlow: 'rgba(234, 179, 8, 0.74)',
           secondary: '#14b8a6',
@@ -2601,6 +2617,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         over9000Quote: (name) =>
           `WHOA!! 9,000 POWER, ${name}!! WE’RE READY FOR RAGNARÖK!!`,
         visuals: {
+          orbImageUrl: godofwarAtreusOrb,
           primary: '#38bdf8',
           primaryGlow: 'rgba(56, 189, 248, 0.76)',
           secondary: '#10b981',
@@ -3037,6 +3054,7 @@ export function resolveThemeFromPrompt(rawPrompt: string): AppTheme {
       badge: artistBadge,
       category: 'music',
       interestPrompt: input,
+      orbImageUrl: juicewrldOrb,
       primary: primaryHex,
       primaryGlow: glowRgba,
       secondary: secondaryHex,
@@ -3197,6 +3215,7 @@ export function resolveThemeFromPrompt(rawPrompt: string): AppTheme {
       badge: '🦖 Atomic Breath',
       category: 'tv_cinema',
       interestPrompt: input,
+      orbImageUrl: godofwarOrb,
       primary: '#0ea5e9',
       primaryGlow: 'rgba(14, 165, 233, 0.78)',
       secondary: '#1e3a8a',

@@ -16,7 +16,7 @@ import { AppTheme, PRESET_THEMES } from '../themes/themeEngine';
 
 // Bounded LRU cache of prepared 3D sphere textures so toggling personas (e.g. Isagi <-> Rin <-> Ego)
 // swaps instantaneously (0ms) with zero WebGL flicker or GPU shader recompilation.
-const MAX_CACHED_TEXTURES = 10;
+const MAX_CACHED_TEXTURES = 24;
 const orbTextureCache = new Map<string, THREE.Texture>();
 
 function getCachedOrbTexture(url: string): THREE.Texture | null {
@@ -227,7 +227,10 @@ function configureOrbTexture(tex: THREE.Texture): THREE.Texture {
   // Positive repeat(2, 1) with offset(0, 0) centers the front hemisphere at u=0.25 -> texU=0.5 without horizontal mirroring!
   finalTex.repeat.set(2, 1);
   finalTex.offset.set(0, 0);
-  finalTex.anisotropy = 4; // Mobile-safe anisotropy (works on all GPUs)
+  finalTex.minFilter = THREE.LinearMipmapLinearFilter;
+  finalTex.magFilter = THREE.LinearFilter;
+  finalTex.generateMipmaps = true;
+  finalTex.anisotropy = 8; // Sharp mipmap filtering at curved sphere limbs (auto-clamped by Three.js to GPU max)
   finalTex.needsUpdate = true;
   return finalTex;
 }
@@ -388,14 +391,14 @@ function AICore({
         <MeshDistortMaterial
           ref={materialRef}
           map={loadedTexture}
-          color={hovered ? '#ffffff' : '#f8fafc'}
+          color={hovered ? '#ffffff' : '#fcfdff'}
           attach="material"
-          distort={isRunning && mode === 'Work' ? 0.28 : 0.12}
-          speed={isRunning && mode === 'Work' ? 4.2 : isRunning && mode === 'Break' ? 1 : 2.0}
-          roughness={0.24}
-          metalness={0.32}
-          emissive={theme.coreEmissive || '#222222'}
-          emissiveIntensity={hovered ? 0.34 : 0.16}
+          distort={isRunning && mode === 'Work' ? 0.11 : 0.05}
+          speed={isRunning && mode === 'Work' ? 3.2 : isRunning && mode === 'Break' ? 0.9 : 1.6}
+          roughness={0.36}
+          metalness={0.12}
+          emissive={theme.coreEmissive || '#18181b'}
+          emissiveIntensity={hovered ? 0.22 : 0.08}
         />
       </Sphere>
       <TouchParticles trigger={clickTrigger} color={theme.particleColor} />
@@ -456,17 +459,17 @@ function AvatarCanvas({
     >
       <WebGLErrorBoundary fallback={fallbackUI}>
         <Canvas
-          dpr={typeof window !== 'undefined' && window.devicePixelRatio > 1.5 ? [1, 1.5] : [1, 2]}
+          dpr={typeof window !== 'undefined' && window.innerWidth < 768 ? [1, 1.5] : [1, 2]}
           camera={{ position: [0, 0, 3.5], fov: 45 }}
-          gl={{ alpha: true, antialias: true, powerPreference: 'default' }}
+          gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
         >
-          {/* Zero-download, offline-ready studio lighting calibrated for vivid character orbs */}
-          <ambientLight intensity={1.45} />
-          <hemisphereLight intensity={1.35} groundColor="#0f172a" />
-          <directionalLight position={[3, 3, 2.5]} intensity={1.85} />
-          <directionalLight position={[-3, -2, -2]} intensity={0.95} color={theme.secondary} />
-          <pointLight position={[0, 1.4, 2.8]} intensity={1.9} color={theme.accent} />
-          <pointLight position={[-2, -2, 2]} intensity={1.2} color={theme.primary} />
+          {/* Zero-download, offline-ready studio lighting calibrated for vivid 4K character orbs */}
+          <ambientLight intensity={1.65} />
+          <hemisphereLight intensity={1.25} groundColor="#0f172a" />
+          <directionalLight position={[2.5, 2.5, 3.2]} intensity={1.55} />
+          <directionalLight position={[-3, -2, -2]} intensity={0.85} color={theme.secondary} />
+          <pointLight position={[0, 1.2, 3.0]} intensity={1.4} color={theme.accent} />
+          <pointLight position={[-2, -2, 2]} intensity={0.95} color={theme.primary} />
 
           <Suspense fallback={<LoadingOrb color={theme.accent} />}>
             <AICore

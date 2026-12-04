@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   PRESET_THEMES,
   THEME_CATEGORIES,
@@ -7,6 +10,9 @@ import {
   resolveThemeFromPrompt,
 } from '../src/themes/themeEngine.ts';
 import { askGemini } from '../src/services/gemini.ts';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ASSETS_DIR = path.resolve(__dirname, '../src/assets');
 
 test('PRESET_THEMES: all 21 worlds have valid category, artwork, 3 personas with aura visuals, and 5 milestones', () => {
   const worlds = Object.values(PRESET_THEMES);
@@ -63,6 +69,44 @@ test('resolveEffectiveTheme: dynamically swaps 3D orb portrait & aura per person
   const twd = PRESET_THEMES.walkingdead;
   const twdOrbs = new Set(twd.personas.map(p => resolveEffectiveTheme(twd, p).orbImageUrl));
   assert.equal(twdOrbs.size, 3);
+
+  // Upgraded The Last of Us: Joel vs Ellie vs Tommy (realistic game portraits)
+  const tlou = PRESET_THEMES.lastofus;
+  const tlouOrbs = new Set(tlou.personas.map(p => resolveEffectiveTheme(tlou, p).orbImageUrl));
+  assert.equal(tlouOrbs.size, 3);
+  assert.ok(tlouOrbs.has('tlou_joel_orb.webp'));
+  assert.ok(tlouOrbs.has('tlou_ellie_orb.webp'));
+  assert.ok(tlouOrbs.has('tlou_tommy_orb.webp'));
+
+  // Upgraded God of War: Kratos vs Mimir vs Atreus (never Yggdrasil tree)
+  const gow = PRESET_THEMES.godofwar;
+  const gowOrbs = new Set(gow.personas.map(p => resolveEffectiveTheme(gow, p).orbImageUrl));
+  assert.equal(gowOrbs.size, 3);
+  assert.ok(!gowOrbs.has('godofwar_orb.webp'), 'God of War personas must not fall back to background tree orb');
+  assert.ok(gowOrbs.has('godofwar_kratos_orb.webp'));
+  assert.ok(gowOrbs.has('godofwar_mimir_orb.webp'));
+  assert.ok(gowOrbs.has('godofwar_atreus_orb.webp'));
+
+  // Upgraded Juice WRLD 999: animated Juice WRLD portraits + purple 999 wings emblem
+  const jw = PRESET_THEMES.juicewrld;
+  const jwOrbs = new Set(jw.personas.map(p => resolveEffectiveTheme(jw, p).orbImageUrl));
+  assert.equal(jwOrbs.size, 3);
+  assert.ok(jwOrbs.has('juicewrld_flow_orb.webp'));
+  assert.ok(jwOrbs.has('juicewrld_hype_orb.webp'));
+  assert.ok(jwOrbs.has('juicewrld_orb.webp'));
+
+  // Every referenced asset across all 21 preset worlds & 63 personas must exist on disk
+  for (const world of Object.values(PRESET_THEMES)) {
+    assert.ok(fs.existsSync(path.join(ASSETS_DIR, world.bgImageUrl)), `Missing bg asset ${world.bgImageUrl}`);
+    assert.ok(fs.existsSync(path.join(ASSETS_DIR, world.orbImageUrl)), `Missing orb asset ${world.orbImageUrl}`);
+    for (const p of world.personas) {
+      const eff = resolveEffectiveTheme(world, p);
+      assert.ok(
+        fs.existsSync(path.join(ASSETS_DIR, eff.orbImageUrl)),
+        `Missing persona orb asset ${eff.orbImageUrl} for ${world.id}:${p.characterName}`
+      );
+    }
+  }
 
   // Graceful fallback when persona is null/undefined
   assert.equal(resolveEffectiveTheme(bl, null), bl);
@@ -160,6 +204,22 @@ test('askGemini offline persona engine: every preset & pop-culture alias persona
     for (const p of batman.personas) {
       const eff = resolveEffectiveTheme(batman, p);
       assert.equal(eff.orbImageUrl, undefined);
+    }
+
+    // Music aliases must not leak Juice WRLD's personal portrait orb, and Godzilla must not leak Kratos
+    for (const artist of ['The Weeknd', 'Post Malone', 'Michael Jackson']) {
+      const theme = resolveThemeFromPrompt(artist);
+      for (const p of theme.personas) {
+        const eff = resolveEffectiveTheme(theme, p);
+        assert.notEqual(eff.orbImageUrl, 'juicewrld_flow_orb.webp');
+        assert.notEqual(eff.orbImageUrl, 'juicewrld_hype_orb.webp');
+      }
+    }
+    const godzilla = resolveThemeFromPrompt('Godzilla');
+    for (const p of godzilla.personas) {
+      const eff = resolveEffectiveTheme(godzilla, p);
+      assert.notEqual(eff.orbImageUrl, 'godofwar_kratos_orb.webp');
+      assert.notEqual(eff.orbImageUrl, 'godofwar_mimir_orb.webp');
     }
   } finally {
     if (prevWindow === undefined) delete globalThis.window;
