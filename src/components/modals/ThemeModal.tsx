@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { APP_CONFIG } from '../../config/appConfig';
 import {
   AppTheme,
   PRESET_THEMES,
@@ -76,21 +75,22 @@ const ThemeModal: React.FC<ThemeModalProps> = ({
         onClick={e => e.stopPropagation()}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>🎨 AI Theme &amp; World Generator</h2>
+          <h2 style={{ fontSize: '1.22rem', fontWeight: 700 }}>Worlds &amp; Themes</h2>
           <button
             type="button"
-            className="outline"
+            className="studio-icon-close"
             aria-label="Close World Generator"
-            style={{ padding: '0.3rem 0.65rem', fontSize: '0.8rem' }}
             onClick={onClose}
           >
             ✕
           </button>
         </div>
-        <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-          Type <strong>any</strong> anime, artist, TV show, game, or vibe (e.g.{' '}
-          <em>Juice WRLD, Stranger Things, Minecraft, GTA 6, The Weeknd, Blue Lock</em>) to switch
-          your 4K world, persona-reactive 3D orb, and AI coaches instantly!
+        <p style={{ margin: 0, fontSize: '0.82rem', color: '#94a3b8', lineHeight: 1.45 }}>
+          Search any anime, artist, game, or show (e.g.{' '}
+          <span style={{ color: '#cbd5e1' }}>
+            Blue Lock, Juice WRLD, The Last of Us, God of War, GTA 6, The Weeknd
+          </span>
+          ) to switch worlds and character orbs instantly.
         </p>
 
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
@@ -191,15 +191,15 @@ const ThemeModal: React.FC<ThemeModalProps> = ({
           }}
         >
           <span>
-            Instant 4K Worlds ({filteredPresets.length}
-            {filteredPresets.length !== allPresets.length ? ` of ${allPresets.length}` : ''} Pre-Built):
+            Worlds ({filteredPresets.length}
+            {filteredPresets.length !== allPresets.length ? ` of ${allPresets.length}` : ''})
           </span>
-          <span style={{ fontSize: '0.72rem', color: isProMember || isOwner ? '#4ade80' : '#fbbf24' }}>
+          <span style={{ fontSize: '0.72rem', color: isProMember || isOwner ? '#86efac' : '#94a3b8' }}>
             {isProMember || isOwner
-              ? '💎 Pro Unlocked: All Worlds Active'
+              ? 'Pro Active · All worlds unlocked'
               : claimedBonusThemeId
-              ? `🎁 Free: Dragon Ball + ${PRESET_THEMES[claimedBonusThemeId]?.badge || '1 Bonus'} • Pro ${APP_CONFIG.PRO_PRICE_DISPLAY}`
-              : `🎁 Pick 1 Free Bonus World below! • Pro ${APP_CONFIG.PRO_PRICE_DISPLAY}`}
+              ? `Free plan · Dragon Ball + ${PRESET_THEMES[claimedBonusThemeId]?.badge || '1 starter world'}`
+              : `Free plan · Choose 1 starter world below`}
           </span>
         </div>
 
@@ -324,78 +324,78 @@ const ThemeModal: React.FC<ThemeModalProps> = ({
                           }}
                           title="3D Orb portrait & aura dynamically swap when you switch AI coaches!"
                         >
-                          ✨ {uniquePersonaOrbs} Dynamic Orbs
+                          {uniquePersonaOrbs} Character Orbs
                         </span>
                       )}
                       {isFreeTheme ? (
                         <span
                           style={{
-                            fontSize: '0.65rem',
+                            fontSize: '0.64rem',
                             padding: '2px 7px',
                             borderRadius: '999px',
-                            background: 'rgba(34,197,94,0.2)',
-                            border: '1px solid #4ade80',
+                            background: 'rgba(34,197,94,0.14)',
+                            border: '1px solid rgba(74,222,128,0.45)',
                             color: '#86efac',
-                            fontWeight: 800,
+                            fontWeight: 600,
                           }}
                         >
-                          FREE TIER
+                          Included
                         </span>
                       ) : isBonusTheme ? (
                         <span
                           style={{
-                            fontSize: '0.65rem',
+                            fontSize: '0.64rem',
                             padding: '2px 7px',
                             borderRadius: '999px',
-                            background: 'rgba(34,197,94,0.22)',
-                            border: '1px solid #4ade80',
+                            background: 'rgba(34,197,94,0.14)',
+                            border: '1px solid rgba(74,222,128,0.45)',
                             color: '#bbf7d0',
-                            fontWeight: 800,
+                            fontWeight: 600,
                           }}
                         >
-                          🎁 YOUR FREE BONUS
+                          Starter Pick
                         </span>
                       ) : canClaimBonusHere ? (
                         <span
                           style={{
-                            fontSize: '0.65rem',
+                            fontSize: '0.64rem',
                             padding: '2px 7px',
                             borderRadius: '999px',
-                            background: 'rgba(168,85,247,0.25)',
-                            border: '1px solid #c084fc',
-                            color: '#e9d5ff',
-                            fontWeight: 800,
+                            background: 'rgba(255,255,255,0.08)',
+                            border: '1px solid rgba(255,255,255,0.22)',
+                            color: '#f8fafc',
+                            fontWeight: 600,
                           }}
                         >
-                          🎁 CLAIM 1 FREE
+                          Unlock Free
                         </span>
                       ) : isLockedForUser ? (
                         <span
                           style={{
-                            fontSize: '0.65rem',
+                            fontSize: '0.64rem',
                             padding: '2px 7px',
                             borderRadius: '999px',
-                            background: 'rgba(251,191,36,0.2)',
-                            border: '1px solid #fbbf24',
-                            color: '#fde047',
-                            fontWeight: 800,
+                            background: 'rgba(255,255,255,0.06)',
+                            border: '1px solid rgba(255,255,255,0.16)',
+                            color: '#cbd5e1',
+                            fontWeight: 600,
                           }}
                         >
-                          🔒 PRO $1.99
+                          Pro
                         </span>
                       ) : (
                         <span
                           style={{
-                            fontSize: '0.65rem',
+                            fontSize: '0.64rem',
                             padding: '2px 7px',
                             borderRadius: '999px',
-                            background: 'rgba(56,189,248,0.18)',
-                            border: '1px solid #38bdf8',
+                            background: 'rgba(56,189,248,0.14)',
+                            border: '1px solid rgba(56,189,248,0.38)',
                             color: '#bae6fd',
-                            fontWeight: 800,
+                            fontWeight: 600,
                           }}
                         >
-                          💎 PRO UNLOCKED
+                          Pro
                         </span>
                       )}
                     </div>

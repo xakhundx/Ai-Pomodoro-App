@@ -214,7 +214,7 @@ function App() {
     () =>
       userProfile?.claimedBonusThemeId ||
       localStorage.getItem('pomodoro-bonus-theme-id') ||
-      'sololeveling'
+      'bluelock'
   );
 
   // Active Modals & Docks
