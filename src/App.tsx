@@ -876,6 +876,28 @@ function App() {
     localStorage.setItem('pomodoro-theme-prompt', activeTheme.interestPrompt);
   }, [effectiveTheme, activeTheme.interestPrompt]);
 
+  // Preload active world's per-persona orbs & backgrounds for 0ms flicker-free character switches
+  useEffect(() => {
+    if (typeof Image === 'undefined') return;
+    const urls = new Set<string>();
+    if (activeTheme.bgImageUrl) urls.add(activeTheme.bgImageUrl);
+    if (activeTheme.orbImageUrl) urls.add(activeTheme.orbImageUrl);
+    for (const p of activeTheme.personas) {
+      if (p.visuals?.bgImageUrl) urls.add(p.visuals.bgImageUrl);
+      if (p.visuals?.orbImageUrl) urls.add(p.visuals.orbImageUrl);
+    }
+    const imgs: HTMLImageElement[] = [];
+    for (const url of urls) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = url;
+      imgs.push(img);
+    }
+    return () => {
+      imgs.length = 0;
+    };
+  }, [activeTheme]);
+
   // Tasks + Active Pinned Task + 5-Second Non-Destructive Undo Stack
   const [tasks, setTasks] = useState<Task[]>(() => {
     const saved = localStorage.getItem('pomodoro-tasks');

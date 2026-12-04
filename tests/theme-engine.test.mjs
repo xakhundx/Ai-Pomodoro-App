@@ -95,6 +95,28 @@ test('resolveEffectiveTheme: dynamically swaps 3D orb portrait & aura per person
   assert.ok(jwOrbs.has('juicewrld_hype_orb.webp'));
   assert.ok(jwOrbs.has('juicewrld_orb.webp'));
 
+  // Solo Leveling: Sung Jin-Woo & Blood-Red Igris distinct orbs
+  const sl = PRESET_THEMES.sololeveling;
+  assert.equal(
+    resolveEffectiveTheme(sl, sl.personas.find(p => p.characterName === 'Sung Jin-Woo')).orbImageUrl,
+    'sololeveling_jinwoo_orb.webp'
+  );
+  assert.equal(
+    resolveEffectiveTheme(sl, sl.personas.find(p => p.characterName === 'Blood-Red Igris')).orbImageUrl,
+    'sololeveling_igris_orb.webp'
+  );
+
+  // Jujutsu Kaisen: Gojo & Sukuna distinct orbs
+  const jjk = PRESET_THEMES.jjk;
+  assert.equal(
+    resolveEffectiveTheme(jjk, jjk.personas.find(p => p.characterName === 'Satoru Gojo')).orbImageUrl,
+    'jjk_orb.webp'
+  );
+  assert.equal(
+    resolveEffectiveTheme(jjk, jjk.personas.find(p => p.characterName === 'Ryomen Sukuna')).orbImageUrl,
+    'jjk_sukuna_orb.webp'
+  );
+
   // Every referenced asset across all 21 preset worlds & 63 personas must exist on disk
   for (const world of Object.values(PRESET_THEMES)) {
     assert.ok(fs.existsSync(path.join(ASSETS_DIR, world.bgImageUrl)), `Missing bg asset ${world.bgImageUrl}`);

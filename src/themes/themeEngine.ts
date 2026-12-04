@@ -20,10 +20,13 @@ import blackcloverBg from '../assets/blackclover_bg.webp';
 import blackcloverOrb from '../assets/blackclover_orb.webp';
 import sololevelingBg from '../assets/sololeveling_bg.webp';
 import sololevelingOrb from '../assets/sololeveling_orb.webp';
+import sololevelingJinwooOrb from '../assets/sololeveling_jinwoo_orb.webp';
+import sololevelingIgrisOrb from '../assets/sololeveling_igris_orb.webp';
 import demonslayerBg from '../assets/demonslayer_bg.webp';
 import demonslayerOrb from '../assets/demonslayer_orb.webp';
 import jjkBg from '../assets/jjk_bg.webp';
 import jjkOrb from '../assets/jjk_orb.webp';
+import jjkSukunaOrb from '../assets/jjk_sukuna_orb.webp';
 import tlouBg from '../assets/tlou_bg.webp';
 import tlouOrb from '../assets/tlou_orb.webp';
 import tlouJoelOrb from '../assets/tlou_joel_orb.webp';
@@ -289,7 +292,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     interestPrompt: 'Solo Leveling',
     isProCustom: true,
     bgImageUrl: sololevelingBg,
-    orbImageUrl: sololevelingOrb,
+    orbImageUrl: sololevelingJinwooOrb || sololevelingOrb,
     primary: '#8b5cf6',
     primaryGlow: 'rgba(139, 92, 246, 0.7)',
     secondary: '#38bdf8',
@@ -321,6 +324,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `ARISE!! ${name}, your Monarch Mana has passed 9,000! You now command the entire Shadow Army as a National-Level Hunter!`,
         visuals: {
+          orbImageUrl: sololevelingJinwooOrb,
           primary: '#8b5cf6',
           primaryGlow: 'rgba(139, 92, 246, 0.74)',
           secondary: '#38bdf8',
@@ -351,6 +355,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `9,000 Monarch Mana! All Shadow Knights kneel before your supreme focus, ${name}!`,
         visuals: {
+          orbImageUrl: sololevelingIgrisOrb,
           primary: '#dc2626',
           primaryGlow: 'rgba(220, 38, 38, 0.74)',
           secondary: '#7c3aed',
@@ -561,6 +566,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `DOMAIN EXPANSION: INFINITE VOID!! 9,000 Cursed Energy, ${name}!! Throughout Heaven and Earth, you alone are the Honored One!!`,
         visuals: {
+          orbImageUrl: jjkOrb,
           primary: '#38bdf8',
           primaryGlow: 'rgba(56, 189, 248, 0.76)',
           secondary: '#818cf8',
@@ -591,6 +597,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `MALEVOLENT SHRINE!! 9,000 Cursed Energy! Stand proud, ${name}—you are truly strong!`,
         visuals: {
+          orbImageUrl: jjkSukunaOrb,
           primary: '#dc2626',
           primaryGlow: 'rgba(220, 38, 38, 0.78)',
           secondary: '#991b1b',
