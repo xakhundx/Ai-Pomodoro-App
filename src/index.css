@@ -53,11 +53,8 @@ body {
 }
 
 @keyframes arenaBreathe {
-
-  0% { background-position: 0% 0%; background-size: 105%; }
-
-  100% { background-position: 100% 100%; background-size: 115%; }
-
+  0% { transform: scale(1.01); }
+  100% { transform: scale(1.06); }
 }
 
 @keyframes bgCrossfadeOut {
@@ -65,11 +62,24 @@ body {
   100% { opacity: 0; }
 }
 
+.bg-live-layer {
+  position: fixed;
+  inset: 0;
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform;
+  animation: arenaBreathe 36s ease-in-out infinite alternate;
+}
+
 .bg-crossfade-out {
   position: fixed;
   inset: 0;
   background-size: cover;
-  background-position: center;
+  background-position: center center;
+  background-repeat: no-repeat;
   pointer-events: none;
   z-index: 0;
   animation: bgCrossfadeOut 0.65s ease-out forwards;
@@ -126,15 +136,10 @@ body {
 }
 
 .app-container.dbz-bg {
-
-  background-image: url('./assets/top_arena.webp');
-
-  background-size: 105%;
-
-  background-position: center;
-
-  animation: arenaBreathe 60s ease-in-out infinite alternate;
-
+  background-color: #020617;
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
 }
 
 h1, h2, h3, h4 {
@@ -1547,16 +1552,12 @@ h1, h2, h3 {
 
   }
 
-  .app-container.dbz-bg {
-
+  .app-container.dbz-bg,
+  .bg-live-layer {
     background-size: cover !important;
-
     background-position: center center !important;
-
     background-repeat: no-repeat;
-
     animation: none !important;
-
   }
 
   .canvas-container {

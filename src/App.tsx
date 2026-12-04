@@ -2275,11 +2275,19 @@ function App() {
     <div
       className={`app-container dbz-bg ${isRunning && mode === 'Work' ? 'focus-mode' : ''}`}
       style={{
-        backgroundImage: displayedBgUrl
-          ? `url(${displayedBgUrl})`
-          : effectiveTheme.bgCssGradient,
+        background: effectiveTheme.bgCssGradient,
       }}
     >
+      {displayedBgUrl && (
+        <div
+          className="bg-live-layer"
+          aria-hidden="true"
+          style={{
+            backgroundImage: `url(${displayedBgUrl})`,
+            animationPlayState: a11yReduceMotion ? 'paused' : 'running',
+          }}
+        />
+      )}
       {fadingOutBgUrl && !a11yReduceMotion && (
         <div
           key={fadingOutBgUrl}

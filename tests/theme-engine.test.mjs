@@ -139,6 +139,10 @@ test('resolveEffectiveTheme: dynamically swaps 3D orb portrait & aura per person
         fs.existsSync(path.join(ASSETS_DIR, eff.orbImageUrl)),
         `Missing persona orb asset ${eff.orbImageUrl} for ${world.id}:${p.characterName}`
       );
+      assert.ok(
+        fs.existsSync(path.join(ASSETS_DIR, eff.bgImageUrl)),
+        `Missing persona bg asset ${eff.bgImageUrl} for ${world.id}:${p.characterName}`
+      );
     }
   }
 
