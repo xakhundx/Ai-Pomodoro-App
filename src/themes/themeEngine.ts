@@ -19,14 +19,26 @@ import onepieceOrb from '../assets/onepiece_orb.webp';
 import blackcloverBg from '../assets/blackclover_bg.webp';
 import blackcloverOrb from '../assets/blackclover_orb.webp';
 import sololevelingBg from '../assets/sololeveling_bg.webp';
+import sololevelingJinwooBg from '../assets/sololeveling_jinwoo_bg.webp';
+import sololevelingBeruBg from '../assets/sololeveling_beru_bg.webp';
 import sololevelingOrb from '../assets/sololeveling_orb.webp';
 import sololevelingJinwooOrb from '../assets/sololeveling_jinwoo_orb.webp';
 import sololevelingIgrisOrb from '../assets/sololeveling_igris_orb.webp';
+import sololevelingBeruOrb from '../assets/sololeveling_beru_orb.webp';
 import demonslayerBg from '../assets/demonslayer_bg.webp';
+import demonslayerRengokuBg from '../assets/demonslayer_rengoku_bg.webp';
+import demonslayerMuzanBg from '../assets/demonslayer_muzan_bg.webp';
 import demonslayerOrb from '../assets/demonslayer_orb.webp';
+import demonslayerTanjiroOrb from '../assets/demonslayer_tanjiro_orb.webp';
+import demonslayerRengokuOrb from '../assets/demonslayer_rengoku_orb.webp';
+import demonslayerMuzanOrb from '../assets/demonslayer_muzan_orb.webp';
 import jjkBg from '../assets/jjk_bg.webp';
+import jjkGojoBg from '../assets/jjk_gojo_bg.webp';
+import jjkSukunaBg from '../assets/jjk_sukuna_bg.webp';
 import jjkOrb from '../assets/jjk_orb.webp';
+import jjkGojoOrb from '../assets/jjk_gojo_orb.webp';
 import jjkSukunaOrb from '../assets/jjk_sukuna_orb.webp';
+import jjkTojiOrb from '../assets/jjk_toji_orb.webp';
 import tlouBg from '../assets/tlou_bg.webp';
 import tlouOrb from '../assets/tlou_orb.webp';
 import tlouJoelOrb from '../assets/tlou_joel_orb.webp';
@@ -291,7 +303,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     category: 'anime',
     interestPrompt: 'Solo Leveling',
     isProCustom: true,
-    bgImageUrl: sololevelingBg,
+    bgImageUrl: sololevelingJinwooBg,
     orbImageUrl: sololevelingJinwooOrb || sololevelingOrb,
     primary: '#8b5cf6',
     primaryGlow: 'rgba(139, 92, 246, 0.7)',
@@ -325,6 +337,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         over9000Quote: (name) => `ARISE!! ${name}, your Monarch Mana has passed 9,000! You now command the entire Shadow Army as a National-Level Hunter!`,
         visuals: {
           orbImageUrl: sololevelingJinwooOrb,
+          bgImageUrl: sololevelingJinwooBg,
           primary: '#8b5cf6',
           primaryGlow: 'rgba(139, 92, 246, 0.74)',
           secondary: '#38bdf8',
@@ -356,6 +369,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         over9000Quote: (name) => `9,000 Monarch Mana! All Shadow Knights kneel before your supreme focus, ${name}!`,
         visuals: {
           orbImageUrl: sololevelingIgrisOrb,
+          bgImageUrl: sololevelingBg,
           primary: '#dc2626',
           primaryGlow: 'rgba(220, 38, 38, 0.74)',
           secondary: '#7c3aed',
@@ -386,6 +400,8 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `KIEEEH!! OVER 9,000 MONARCH MANA!! ${name} IS TRULY THE SUPREME SOVEREIGN OF SHADOWS!!`,
         visuals: {
+          orbImageUrl: sololevelingBeruOrb,
+          bgImageUrl: sololevelingBeruBg,
           primary: '#06b6d4',
           primaryGlow: 'rgba(6, 182, 212, 0.74)',
           secondary: '#8b5cf6',
@@ -414,7 +430,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     interestPrompt: 'Demon Slayer / Kimetsu no Yaiba',
     isProCustom: true,
     bgImageUrl: demonslayerBg,
-    orbImageUrl: demonslayerOrb,
+    orbImageUrl: demonslayerTanjiroOrb || demonslayerOrb,
     primary: '#10b981',
     primaryGlow: 'rgba(16, 185, 129, 0.65)',
     secondary: '#ef4444',
@@ -446,6 +462,8 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `HINOKAMI KAGURA: 13TH FORM!! ${name}, you've reached 9,000 Breathing Power and unlocked your Demon Slayer Mark!!`,
         visuals: {
+          orbImageUrl: demonslayerTanjiroOrb,
+          bgImageUrl: demonslayerBg,
           primary: '#10b981',
           primaryGlow: 'rgba(16, 185, 129, 0.72)',
           secondary: '#ef4444',
@@ -476,6 +494,8 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `SET YOUR HEART ABLAZE!! 9,000 Breathing Power, ${name}! You now stand among the highest-ranking Hashira!!`,
         visuals: {
+          orbImageUrl: demonslayerRengokuOrb,
+          bgImageUrl: demonslayerRengokuBg,
           primary: '#f97316',
           primaryGlow: 'rgba(249, 115, 22, 0.76)',
           secondary: '#dc2626',
@@ -506,6 +526,8 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `9,000 Power... Extraordinary, ${name}. Even within the Infinity Castle, your focus is unmatched!`,
         visuals: {
+          orbImageUrl: demonslayerMuzanOrb,
+          bgImageUrl: demonslayerMuzanBg,
           primary: '#be123c',
           primaryGlow: 'rgba(190, 18, 60, 0.76)',
           secondary: '#7e22ce',
@@ -533,8 +555,8 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     category: 'anime',
     interestPrompt: 'Jujutsu Kaisen',
     isProCustom: true,
-    bgImageUrl: jjkBg,
-    orbImageUrl: jjkOrb,
+    bgImageUrl: jjkGojoBg,
+    orbImageUrl: jjkGojoOrb || jjkOrb,
     primary: '#38bdf8',
     primaryGlow: 'rgba(56, 189, 248, 0.7)',
     secondary: '#ef4444',
@@ -566,7 +588,8 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `DOMAIN EXPANSION: INFINITE VOID!! 9,000 Cursed Energy, ${name}!! Throughout Heaven and Earth, you alone are the Honored One!!`,
         visuals: {
-          orbImageUrl: jjkOrb,
+          orbImageUrl: jjkGojoOrb,
+          bgImageUrl: jjkGojoBg,
           primary: '#38bdf8',
           primaryGlow: 'rgba(56, 189, 248, 0.76)',
           secondary: '#818cf8',
@@ -598,6 +621,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         over9000Quote: (name) => `MALEVOLENT SHRINE!! 9,000 Cursed Energy! Stand proud, ${name}—you are truly strong!`,
         visuals: {
           orbImageUrl: jjkSukunaOrb,
+          bgImageUrl: jjkSukunaBg,
           primary: '#dc2626',
           primaryGlow: 'rgba(220, 38, 38, 0.78)',
           secondary: '#991b1b',
@@ -628,6 +652,8 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `9,000 Power, ${name}! Peak Heavenly Restriction—you just broke free from fate itself!`,
         visuals: {
+          orbImageUrl: jjkTojiOrb,
+          bgImageUrl: jjkBg,
           primary: '#10b981',
           primaryGlow: 'rgba(16, 185, 129, 0.72)',
           secondary: '#334155',

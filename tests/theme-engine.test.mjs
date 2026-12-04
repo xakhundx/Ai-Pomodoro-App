@@ -95,27 +95,39 @@ test('resolveEffectiveTheme: dynamically swaps 3D orb portrait & aura per person
   assert.ok(jwOrbs.has('juicewrld_hype_orb.webp'));
   assert.ok(jwOrbs.has('juicewrld_orb.webp'));
 
-  // Solo Leveling: Sung Jin-Woo & Blood-Red Igris distinct orbs
+  // Solo Leveling: 3 distinct character orbs + 3 distinct character backgrounds
   const sl = PRESET_THEMES.sololeveling;
-  assert.equal(
-    resolveEffectiveTheme(sl, sl.personas.find(p => p.characterName === 'Sung Jin-Woo')).orbImageUrl,
-    'sololeveling_jinwoo_orb.webp'
-  );
-  assert.equal(
-    resolveEffectiveTheme(sl, sl.personas.find(p => p.characterName === 'Blood-Red Igris')).orbImageUrl,
-    'sololeveling_igris_orb.webp'
-  );
+  const slOrbs = new Set(sl.personas.map(p => resolveEffectiveTheme(sl, p).orbImageUrl));
+  const slBgs = new Set(sl.personas.map(p => resolveEffectiveTheme(sl, p).bgImageUrl));
+  assert.equal(slOrbs.size, 3);
+  assert.equal(slBgs.size, 3);
+  assert.ok(slOrbs.has('sololeveling_jinwoo_orb.webp'));
+  assert.ok(slOrbs.has('sololeveling_igris_orb.webp'));
+  assert.ok(slOrbs.has('sololeveling_beru_orb.webp'));
 
-  // Jujutsu Kaisen: Gojo & Sukuna distinct orbs
+  // Jujutsu Kaisen: 3 distinct character orbs + 3 distinct Domain Expansion backgrounds
   const jjk = PRESET_THEMES.jjk;
-  assert.equal(
-    resolveEffectiveTheme(jjk, jjk.personas.find(p => p.characterName === 'Satoru Gojo')).orbImageUrl,
-    'jjk_orb.webp'
-  );
-  assert.equal(
-    resolveEffectiveTheme(jjk, jjk.personas.find(p => p.characterName === 'Ryomen Sukuna')).orbImageUrl,
-    'jjk_sukuna_orb.webp'
-  );
+  const jjkOrbs = new Set(jjk.personas.map(p => resolveEffectiveTheme(jjk, p).orbImageUrl));
+  const jjkBgs = new Set(jjk.personas.map(p => resolveEffectiveTheme(jjk, p).bgImageUrl));
+  assert.equal(jjkOrbs.size, 3);
+  assert.equal(jjkBgs.size, 3);
+  assert.ok(jjkOrbs.has('jjk_gojo_orb.webp'));
+  assert.ok(jjkOrbs.has('jjk_sukuna_orb.webp'));
+  assert.ok(jjkOrbs.has('jjk_toji_orb.webp'));
+  assert.ok(jjkBgs.has('jjk_gojo_bg.webp'));
+  assert.ok(jjkBgs.has('jjk_sukuna_bg.webp'));
+
+  // Demon Slayer: 3 distinct character orbs + 3 distinct character backgrounds (Hashira / Mugen Train / Infinity Castle)
+  const ds = PRESET_THEMES.demonslayer;
+  const dsOrbs = new Set(ds.personas.map(p => resolveEffectiveTheme(ds, p).orbImageUrl));
+  const dsBgs = new Set(ds.personas.map(p => resolveEffectiveTheme(ds, p).bgImageUrl));
+  assert.equal(dsOrbs.size, 3);
+  assert.equal(dsBgs.size, 3);
+  assert.ok(dsOrbs.has('demonslayer_tanjiro_orb.webp'));
+  assert.ok(dsOrbs.has('demonslayer_rengoku_orb.webp'));
+  assert.ok(dsOrbs.has('demonslayer_muzan_orb.webp'));
+  assert.ok(dsBgs.has('demonslayer_rengoku_bg.webp'));
+  assert.ok(dsBgs.has('demonslayer_muzan_bg.webp'));
 
   // Every referenced asset across all 21 preset worlds & 63 personas must exist on disk
   for (const world of Object.values(PRESET_THEMES)) {
