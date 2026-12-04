@@ -876,6 +876,19 @@ function App() {
     localStorage.setItem('pomodoro-theme-prompt', activeTheme.interestPrompt);
   }, [effectiveTheme, activeTheme.interestPrompt]);
 
+  // Smooth cross-fade state for per-character 4K backgrounds
+  const [displayedBgUrl, setDisplayedBgUrl] = useState<string | undefined>(
+    effectiveTheme.bgImageUrl
+  );
+  const [fadingOutBgUrl, setFadingOutBgUrl] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (effectiveTheme.bgImageUrl === displayedBgUrl) return;
+    setFadingOutBgUrl(displayedBgUrl);
+    setDisplayedBgUrl(effectiveTheme.bgImageUrl);
+    const t = setTimeout(() => setFadingOutBgUrl(undefined), 700);
+    return () => clearTimeout(t);
+  }, [effectiveTheme.bgImageUrl, displayedBgUrl]);
+
   // Preload active world's per-persona orbs & backgrounds for 0ms flicker-free character switches
   useEffect(() => {
     if (typeof Image === 'undefined') return;
@@ -2262,11 +2275,19 @@ function App() {
     <div
       className={`app-container dbz-bg ${isRunning && mode === 'Work' ? 'focus-mode' : ''}`}
       style={{
-        backgroundImage: effectiveTheme.bgImageUrl
-          ? `url(${effectiveTheme.bgImageUrl})`
+        backgroundImage: displayedBgUrl
+          ? `url(${displayedBgUrl})`
           : effectiveTheme.bgCssGradient,
       }}
     >
+      {fadingOutBgUrl && !a11yReduceMotion && (
+        <div
+          key={fadingOutBgUrl}
+          className="bg-crossfade-out"
+          aria-hidden="true"
+          style={{ backgroundImage: `url(${fadingOutBgUrl})` }}
+        />
+      )}
       {/* 3D Interactive Core Canvas */}
       <div className="canvas-container">
         <Suspense
