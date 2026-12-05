@@ -10,14 +10,24 @@ import twdDarylOrb from '../assets/twd_daryl_orb.webp';
 import twdCarolOrb from '../assets/twd_carol_orb.webp';
 import cyberpunkBg from '../assets/cyberpunk_bg.webp';
 import cyberpunkOrb from '../assets/cyberpunk_orb.webp';
+import cyberpunkLucyOrb from '../assets/cyberpunk_lucy_orb.webp';
+import cyberpunkDavidOrb from '../assets/cyberpunk_david_orb.webp';
 import shinobiBg from '../assets/shinobi_bg.webp';
 import shinobiOrb from '../assets/shinobi_orb.webp';
+import shinobiKakashiOrb from '../assets/shinobi_kakashi_orb.webp';
+import shinobiSasukeOrb from '../assets/shinobi_sasuke_orb.webp';
+import shinobiNarutoOrb from '../assets/shinobi_naruto_orb.webp';
 import fantasyBg from '../assets/fantasy_bg.webp';
 import fantasyOrb from '../assets/fantasy_orb.webp';
+import fantasyRanniOrb from '../assets/fantasy_ranni_orb.webp';
 import onepieceBg from '../assets/onepiece_bg.webp';
 import onepieceOrb from '../assets/onepiece_orb.webp';
+import onepieceLuffyOrb from '../assets/onepiece_luffy_orb.webp';
+import onepieceZoroOrb from '../assets/onepiece_zoro_orb.webp';
 import blackcloverBg from '../assets/blackclover_bg.webp';
 import blackcloverOrb from '../assets/blackclover_orb.webp';
+import blackcloverAstaOrb from '../assets/blackclover_asta_orb.webp';
+import blackcloverYunoOrb from '../assets/blackclover_yuno_orb.webp';
 import sololevelingBg from '../assets/sololeveling_bg.webp';
 import sololevelingJinwooBg from '../assets/sololeveling_jinwoo_bg.webp';
 import sololevelingBeruBg from '../assets/sololeveling_beru_bg.webp';
@@ -56,6 +66,8 @@ import f1LewisOrb from '../assets/f1_lewis_orb.webp';
 import f1LeclercOrb from '../assets/f1_leclerc_orb.webp';
 import aotBg from '../assets/aot_bg.webp';
 import aotOrb from '../assets/aot_orb.webp';
+import aotLeviOrb from '../assets/aot_levi_orb.webp';
+import aotErenOrb from '../assets/aot_eren_orb.webp';
 import bluelockBg from '../assets/bluelock_bg.webp';
 import bluelockOrb from '../assets/bluelock_orb.webp';
 import bluelockRinOrb from '../assets/bluelock_rin_orb.webp';
@@ -682,7 +694,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     interestPrompt: 'One Piece',
     isProCustom: true,
     bgImageUrl: onepieceBg,
-    orbImageUrl: onepieceOrb,
+    orbImageUrl: onepieceLuffyOrb || onepieceOrb,
     primary: '#ef4444',
     primaryGlow: 'rgba(239, 68, 68, 0.65)',
     secondary: '#facc15',
@@ -714,6 +726,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `GEAR 5 AWAKENED!! ${name}, your Bounty just passed 9,000!! You're officially an Emperor of the Sea (Yonko)!!`,
         visuals: {
+          orbImageUrl: onepieceLuffyOrb,
           primary: '#ef4444',
           primaryGlow: 'rgba(239, 68, 68, 0.72)',
           secondary: '#facc15',
@@ -744,6 +757,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `9,000 Bounty Power, ${name}! Even Hawkeye Mihawk would respect that focus!`,
         visuals: {
+          orbImageUrl: onepieceZoroOrb,
           primary: '#22c55e',
           primaryGlow: 'rgba(34, 197, 94, 0.75)',
           secondary: '#7e22ce',
@@ -774,6 +788,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `9,000 Bounty Power! Put this Straw Hat on with pride, ${name}—you've reached the summit of the New World!`,
         visuals: {
+          orbImageUrl: onepieceOrb,
           primary: '#b91c1c',
           primaryGlow: 'rgba(185, 28, 28, 0.76)',
           secondary: '#d97706',
@@ -802,7 +817,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     interestPrompt: 'Black Clover',
     isProCustom: true,
     bgImageUrl: blackcloverBg,
-    orbImageUrl: blackcloverOrb,
+    orbImageUrl: blackcloverAstaOrb || blackcloverOrb,
     primary: '#dc2626',
     primaryGlow: 'rgba(220, 38, 38, 0.65)',
     secondary: '#10b981',
@@ -834,6 +849,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `DEVIL UNION COMPLETE!! ${name}, you hit 9,000 Grimoire Power!! You ARE the Wizard King of Focus!!`,
         visuals: {
+          orbImageUrl: blackcloverAstaOrb,
           primary: '#dc2626',
           primaryGlow: 'rgba(220, 38, 38, 0.75)',
           secondary: '#1f2937',
@@ -864,6 +880,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `9,000 Grimoire Mana... I knew you could do it, ${name}. You're a true rival worthy of the Wizard King title!`,
         visuals: {
+          orbImageUrl: blackcloverYunoOrb,
           primary: '#10b981',
           primaryGlow: 'rgba(16, 185, 129, 0.75)',
           secondary: '#eab308',
@@ -894,6 +911,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `BWAHAHA! 9,000 Power, ${name}?! You really surpassed your limits right here, right now!!`,
         visuals: {
+          orbImageUrl: blackcloverOrb,
           primary: '#7c3aed',
           primaryGlow: 'rgba(124, 58, 237, 0.76)',
           secondary: '#1e1b4b',
@@ -1414,7 +1432,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     interestPrompt: 'Attack on Titan / Shingeki no Kyojin',
     isProCustom: true,
     bgImageUrl: aotBg,
-    orbImageUrl: aotOrb,
+    orbImageUrl: aotLeviOrb || aotOrb,
     primary: '#10b981',
     primaryGlow: 'rgba(16, 185, 129, 0.65)',
     secondary: '#ef4444',
@@ -1446,6 +1464,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `9,000 Titan Power, ${name}. You've dedicated your heart—you truly are Humanity's Strongest!`,
         visuals: {
+          orbImageUrl: aotLeviOrb,
           primary: '#10b981',
           primaryGlow: 'rgba(16, 185, 129, 0.72)',
           secondary: '#0f766e',
@@ -1476,6 +1495,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `SHINZOU WO SASAGEYO!! 9,000 Titan Power, ${name}!! You have reached true Freedom beyond the Walls!!`,
         visuals: {
+          orbImageUrl: aotErenOrb,
           primary: '#ef4444',
           primaryGlow: 'rgba(239, 68, 68, 0.76)',
           secondary: '#b45309',
@@ -1534,7 +1554,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     interestPrompt: 'Cyberpunk / Sci-Fi',
     isProCustom: true,
     bgImageUrl: cyberpunkBg,
-    orbImageUrl: cyberpunkOrb,
+    orbImageUrl: cyberpunkLucyOrb || cyberpunkOrb,
     primary: '#06b6d4',
     primaryGlow: 'rgba(6, 182, 212, 0.65)',
     secondary: '#ec4899',
@@ -1566,6 +1586,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `9,000 Street Cred, ${name}! We actually made it to the Moon—you're a Night City Legend!`,
         visuals: {
+          orbImageUrl: cyberpunkLucyOrb,
           primary: '#06b6d4',
           primaryGlow: 'rgba(6, 182, 212, 0.74)',
           secondary: '#ec4899',
@@ -1596,6 +1617,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `NOVA!! Over 9,000 Street Cred, ${name}!! You really ARE built different!!`,
         visuals: {
+          orbImageUrl: cyberpunkDavidOrb,
           primary: '#eab308',
           primaryGlow: 'rgba(234, 179, 8, 0.78)',
           secondary: '#06b6d4',
@@ -1626,6 +1648,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `PREEM! Over 9,000 Street Cred, ${name}! Night City belongs to you now!`,
         visuals: {
+          orbImageUrl: cyberpunkOrb,
           primary: '#f43f5e',
           primaryGlow: 'rgba(244, 63, 94, 0.76)',
           secondary: '#f59e0b',
@@ -1654,7 +1677,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
     interestPrompt: 'Naruto / Shinobi',
     isProCustom: true,
     bgImageUrl: shinobiBg,
-    orbImageUrl: shinobiOrb,
+    orbImageUrl: shinobiKakashiOrb || shinobiOrb,
     primary: '#f97316',
     primaryGlow: 'rgba(249, 115, 22, 0.65)',
     secondary: '#0ea5e9',
@@ -1686,6 +1709,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `Well now, ${name}... 9,000 Chakra Power! You've officially surpassed Jonin level!`,
         visuals: {
+          orbImageUrl: shinobiKakashiOrb,
           primary: '#0ea5e9',
           primaryGlow: 'rgba(14, 165, 233, 0.74)',
           secondary: '#64748b',
@@ -1716,6 +1740,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `9,000 Chakra Power... I acknowledge your strength, ${name}!`,
         visuals: {
+          orbImageUrl: shinobiSasukeOrb,
           primary: '#9333ea',
           primaryGlow: 'rgba(147, 51, 234, 0.76)',
           secondary: '#dc2626',
@@ -1746,6 +1771,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `BELIEVE IT!! ${name} just hit 9,000 Chakra Power!! You're Hokage level now!!`,
         visuals: {
+          orbImageUrl: shinobiNarutoOrb,
           primary: '#f97316',
           primaryGlow: 'rgba(249, 115, 22, 0.76)',
           secondary: '#facc15',
@@ -1806,6 +1832,7 @@ export const PRESET_THEMES: Record<string, AppTheme> = {
         ],
         over9000Quote: (name) => `Behold, ${name}! 9,000 Rune Power achieved! You are truly worthy of the Age of the Stars!`,
         visuals: {
+          orbImageUrl: fantasyRanniOrb,
           primary: '#38bdf8',
           primaryGlow: 'rgba(56, 189, 248, 0.74)',
           secondary: '#6366f1',
@@ -3172,6 +3199,7 @@ export function resolveThemeFromPrompt(rawPrompt: string): AppTheme {
       badge: '🎯 Apex Games',
       category: 'gaming',
       interestPrompt: input,
+      orbImageUrl: cyberpunkOrb,
       primary: '#ef4444',
       primaryGlow: 'rgba(239, 68, 68, 0.75)',
       secondary: '#06b6d4',

@@ -129,6 +129,26 @@ test('resolveEffectiveTheme: dynamically swaps 3D orb portrait & aura per person
   assert.ok(dsBgs.has('demonslayer_rengoku_bg.webp'));
   assert.ok(dsBgs.has('demonslayer_muzan_bg.webp'));
 
+  // Naruto (Shinobi): 3 distinct character orbs (Kakashi, Sasuke, Naruto)
+  const nin = PRESET_THEMES.shinobi;
+  const ninOrbs = new Set(nin.personas.map(p => resolveEffectiveTheme(nin, p).orbImageUrl));
+  assert.equal(ninOrbs.size, 3);
+  assert.ok(ninOrbs.has('shinobi_kakashi_orb.webp'));
+  assert.ok(ninOrbs.has('shinobi_sasuke_orb.webp'));
+  assert.ok(ninOrbs.has('shinobi_naruto_orb.webp'));
+
+  // One Piece, Black Clover, Cyberpunk, Attack on Titan & Elden Ring per-character orbs
+  const op = PRESET_THEMES.onepiece;
+  assert.equal(new Set(op.personas.map(p => resolveEffectiveTheme(op, p).orbImageUrl)).size, 3);
+  const bc = PRESET_THEMES.blackclover;
+  assert.equal(new Set(bc.personas.map(p => resolveEffectiveTheme(bc, p).orbImageUrl)).size, 3);
+  const cp = PRESET_THEMES.cyberpunk;
+  assert.equal(new Set(cp.personas.map(p => resolveEffectiveTheme(cp, p).orbImageUrl)).size, 3);
+  const aot = PRESET_THEMES.aot;
+  assert.ok(new Set(aot.personas.map(p => resolveEffectiveTheme(aot, p).orbImageUrl)).size >= 2);
+  const fan = PRESET_THEMES.fantasy;
+  assert.ok(new Set(fan.personas.map(p => resolveEffectiveTheme(fan, p).orbImageUrl)).size >= 2);
+
   // Every referenced asset across all 21 preset worlds & 63 personas must exist on disk
   for (const world of Object.values(PRESET_THEMES)) {
     assert.ok(fs.existsSync(path.join(ASSETS_DIR, world.bgImageUrl)), `Missing bg asset ${world.bgImageUrl}`);
