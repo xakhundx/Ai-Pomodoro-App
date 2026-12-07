@@ -9,6 +9,13 @@ export const APP_CONFIG = {
   OWNER_LINKEDIN_URL: 'https://linkedin.com/in/ammar-akhund-145b17245/',
   OWNER_GITHUB_URL: 'https://github.com/xakhundx',
 
+  // Email Relay Options for Static Hosting (GitHub Pages):
+  // 1) FormSubmit (default, zero key needed — requires clicking the one-time "Activate Form" email on first send).
+  //    Optionally replace with the random FormSubmit token string after activation to keep OWNER_EMAIL private.
+  FORMSUBMIT_ENDPOINT: '',
+  // 2) Optional Web3Forms public access key (free at https://web3forms.com — works across all domains with no per-origin activation).
+  WEB3FORMS_ACCESS_KEY: '',
+
   // Google Form URL for external feedback (can also be set in-app by Owner)
   GOOGLE_FEEDBACK_FORM_URL: '',
 

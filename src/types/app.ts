@@ -58,12 +58,18 @@ export interface AdminNotification {
   type: 'feedback' | 'survey' | 'new_user';
   nickname: string;
   gmail: string;
+  isGuest?: boolean;
   rating?: number;
   favoriteTheme?: string;
   featureRequest?: string;
+  activeTheme?: string;
+  sourceHost?: string;
   message: string;
   createdAt: string;
+  createdAtIso?: string;
   read: boolean;
+  syncedFromCloud?: boolean;
+  deliveryStatus?: 'delivered' | 'local_only' | 'needs_activation';
 }
 
 export interface MusicPreset {

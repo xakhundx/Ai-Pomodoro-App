@@ -146,9 +146,20 @@ export async function sendEmailToOwner(
   subject: string,
   payload: Record<string, string | number>,
   webhookUrl?: string
-) {
+): Promise<{ ok: boolean; needsActivation?: boolean; message?: string }> {
+  let ok = false;
+  let needsActivation = false;
+  let message = '';
+
+  const target = (APP_CONFIG.FORMSUBMIT_ENDPOINT || APP_CONFIG.OWNER_EMAIL).trim();
+  const safePayload: Record<string, string | number> = { ...payload };
+  // Never pass placeholder non-email strings as FormSubmit _replyto
+  if (typeof safePayload._replyto === 'string' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(safePayload._replyto)) {
+    delete safePayload._replyto;
+  }
+
   try {
-    await fetch(`https://formsubmit.co/ajax/${APP_CONFIG.OWNER_EMAIL}`, {
+    const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(target)}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -156,20 +167,32 @@ export async function sendEmailToOwner(
       },
       body: JSON.stringify({
         _subject: subject,
-        _template: 'box',
-        ...payload,
+        _template: 'table',
+        _captcha: 'false',
+        ...safePayload,
       }),
     });
+    const data = await res.json().catch(() => null);
+    message = typeof data?.message === 'string' ? data.message : '';
+    ok = res.ok && (data?.success === true || data?.success === 'true');
+    needsActivation = !ok && /activat/i.test(message);
   } catch {
-    // Non-blocking fallback
+    message = 'Network error reaching email relay.';
   }
 
   if (webhookUrl) {
-    fetch(webhookUrl, {
-      method: 'POST',
-      mode: 'no-cors',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }).catch(() => {});
+    try {
+      await fetch(webhookUrl, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: JSON.stringify(safePayload),
+      });
+      ok = true;
+    } catch {
+      // Non-blocking fallback
+    }
   }
+
+  return { ok, needsActivation, message };
 }

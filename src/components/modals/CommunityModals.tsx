@@ -192,6 +192,12 @@ export const UsersModal: React.FC<UsersModalProps> = React.memo(
 );
 
 /* ==================== FEEDBACK + SURVEY MODALS ==================== */
+export interface FeedbackBannerStatus {
+  kind: 'success' | 'fallback';
+  text: string;
+  mailtoHref?: string;
+}
+
 interface FeedbackModalsProps {
   showFeedbackModal: boolean;
   onCloseFeedback: () => void;
@@ -200,9 +206,12 @@ interface FeedbackModalsProps {
   onOpenSurveyFromFeedback: () => void;
   feedbackRating: number;
   setFeedbackRating: (val: number) => void;
+  feedbackEmail: string;
+  setFeedbackEmail: (val: string) => void;
   feedbackMessage: string;
   setFeedbackMessage: (val: string) => void;
-  feedbackSubmitted: boolean;
+  feedbackSubmitting: boolean;
+  feedbackStatus: FeedbackBannerStatus | null;
   onFeedbackSubmit: (e: React.FormEvent) => void;
   surveyRating: number;
   setSurveyRating: (val: number) => void;
@@ -212,7 +221,8 @@ interface FeedbackModalsProps {
   setSurveyThemeRequest: (val: string) => void;
   surveyComments: string;
   setSurveyComments: (val: string) => void;
-  surveySubmitted: boolean;
+  surveySubmitting: boolean;
+  surveyStatus: FeedbackBannerStatus | null;
   onSurveySubmit: (e: React.FormEvent) => void;
 }
 
@@ -225,9 +235,12 @@ export const FeedbackModals: React.FC<FeedbackModalsProps> = React.memo(
     onOpenSurveyFromFeedback,
     feedbackRating,
     setFeedbackRating,
+    feedbackEmail,
+    setFeedbackEmail,
     feedbackMessage,
     setFeedbackMessage,
-    feedbackSubmitted,
+    feedbackSubmitting,
+    feedbackStatus,
     onFeedbackSubmit,
     surveyRating,
     setSurveyRating,
@@ -237,7 +250,8 @@ export const FeedbackModals: React.FC<FeedbackModalsProps> = React.memo(
     setSurveyThemeRequest,
     surveyComments,
     setSurveyComments,
-    surveySubmitted,
+    surveySubmitting,
+    surveyStatus,
     onSurveySubmit,
   }) => (
     <>
@@ -312,6 +326,15 @@ export const FeedbackModals: React.FC<FeedbackModalsProps> = React.memo(
                   </button>
                 ))}
               </div>
+              <input
+                type="email"
+                className="input-field"
+                placeholder="Your email (optional — only if you want a reply)"
+                value={feedbackEmail}
+                onChange={e => setFeedbackEmail(e.target.value)}
+                autoComplete="email"
+                style={{ padding: '0.55rem 0.75rem', fontSize: '0.8rem' }}
+              />
               <textarea
                 className="input-field"
                 rows={3}
@@ -320,17 +343,55 @@ export const FeedbackModals: React.FC<FeedbackModalsProps> = React.memo(
                 onChange={e => setFeedbackMessage(e.target.value)}
                 required
               />
-              <button type="submit">Send Instant Feedback</button>
-              {feedbackSubmitted && (
+              <button type="submit" disabled={feedbackSubmitting}>
+                {feedbackSubmitting ? 'Sending Feedback...' : 'Send Instant Feedback'}
+              </button>
+              {feedbackStatus && (
                 <div
+                  role="status"
                   style={{
-                    color: '#4ade80',
-                    fontSize: '0.82rem',
+                    color: feedbackStatus.kind === 'success' ? '#4ade80' : '#fde047',
+                    background:
+                      feedbackStatus.kind === 'success'
+                        ? 'rgba(34, 197, 94, 0.1)'
+                        : 'rgba(250, 204, 21, 0.1)',
+                    border:
+                      feedbackStatus.kind === 'success'
+                        ? '1px solid rgba(74, 222, 128, 0.35)'
+                        : '1px solid rgba(250, 204, 21, 0.35)',
+                    borderRadius: '10px',
+                    padding: '0.65rem 0.75rem',
+                    fontSize: '0.8rem',
                     textAlign: 'center',
-                    fontWeight: 700,
+                    fontWeight: 600,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                    alignItems: 'center',
                   }}
                 >
-                  ✓ Sent! Delivered directly to {APP_CONFIG.OWNER_NAME}!
+                  <span>{feedbackStatus.text}</span>
+                  {feedbackStatus.mailtoHref && (
+                    <a
+                      href={feedbackStatus.mailtoHref}
+                      className="outline"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '0.4rem 0.85rem',
+                        borderRadius: '8px',
+                        textDecoration: 'none',
+                        color: '#fff',
+                        border: '1px solid rgba(255,255,255,0.28)',
+                        background: 'rgba(255,255,255,0.08)',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                      }}
+                    >
+                      ✉️ Open Email App to Send Directly
+                    </a>
+                  )}
                 </div>
               )}
             </form>
@@ -437,19 +498,67 @@ export const FeedbackModals: React.FC<FeedbackModalsProps> = React.memo(
               />
             </div>
 
-            <button type="submit" style={{ width: '100%' }}>
-              📨 Submit Feedback Form to {APP_CONFIG.OWNER_NAME}
+            <input
+              type="email"
+              className="input-field"
+              placeholder="Your email (optional — only if you want a reply)"
+              value={feedbackEmail}
+              onChange={e => setFeedbackEmail(e.target.value)}
+              autoComplete="email"
+              style={{ padding: '0.55rem 0.75rem', fontSize: '0.8rem' }}
+            />
+
+            <button type="submit" style={{ width: '100%' }} disabled={surveySubmitting}>
+              {surveySubmitting
+                ? 'Sending Feedback Form...'
+                : `📨 Submit Feedback Form to ${APP_CONFIG.OWNER_NAME}`}
             </button>
-            {surveySubmitted && (
+            {surveyStatus && (
               <div
+                role="status"
                 style={{
-                  color: '#4ade80',
-                  fontSize: '0.85rem',
-                  fontWeight: 800,
+                  color: surveyStatus.kind === 'success' ? '#4ade80' : '#fde047',
+                  background:
+                    surveyStatus.kind === 'success'
+                      ? 'rgba(34, 197, 94, 0.1)'
+                      : 'rgba(250, 204, 21, 0.1)',
+                  border:
+                    surveyStatus.kind === 'success'
+                      ? '1px solid rgba(74, 222, 128, 0.35)'
+                      : '1px solid rgba(250, 204, 21, 0.35)',
+                  borderRadius: '10px',
+                  padding: '0.65rem 0.75rem',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
                   textAlign: 'center',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                  alignItems: 'center',
                 }}
               >
-                ✓ Form submitted! Sent directly to {APP_CONFIG.OWNER_NAME}!
+                <span>{surveyStatus.text}</span>
+                {surveyStatus.mailtoHref && (
+                  <a
+                    href={surveyStatus.mailtoHref}
+                    className="outline"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '0.4rem 0.85rem',
+                      borderRadius: '8px',
+                      textDecoration: 'none',
+                      color: '#fff',
+                      border: '1px solid rgba(255,255,255,0.28)',
+                      background: 'rgba(255,255,255,0.08)',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                    }}
+                  >
+                    ✉️ Open Email App to Send Directly
+                  </a>
+                )}
               </div>
             )}
           </form>

@@ -14,10 +14,20 @@ import { APP_CONFIG } from './config/appConfig';
 import { getOrCreateVisitorId, trackAnonymousEvent } from './services/analytics';
 import {
   buildStripePaymentLinkUrl,
+  resolveBackendOrigin,
   resolvePaymentEndpoint,
   restoreProSubscriptionByEmail,
   verifyStripeCheckoutSession,
 } from './services/payments';
+import {
+  buildOwnerMailtoHref,
+  deliverFeedbackSubmission,
+  extractValidEmail,
+  markOwnerInboxReadRemote,
+  mergeAdminNotifications,
+  syncOwnerInboxFromRemote,
+  type FeedbackDeliveryResult,
+} from './services/feedback';
 import { soundscapeEngine, SoundscapeType } from './services/soundscapes';
 import {
   SpotifyLivePlayback,
@@ -71,7 +81,6 @@ import {
   getSpotifyUriFromUrl,
   MUSIC_PRESETS,
   playSound,
-  sendEmailToOwner,
 } from './utils/soundEffects';
 import TopNavBar from './components/TopNavBar';
 import MusicDock from './components/MusicDock';
@@ -92,6 +101,7 @@ import {
   ShortcutsModal,
   StatsModal,
   UsersModal,
+  type FeedbackBannerStatus,
 } from './components/modals/CommunityModals';
 import './index.css';
 
@@ -176,15 +186,17 @@ function App() {
   }, [a11yLargeText, a11yHighContrast, a11yReduceMotion]);
 
   const addAdminNotification = useCallback(
-    (notif: Omit<AdminNotification, 'id' | 'createdAt' | 'read'>) => {
+    (notif: Omit<AdminNotification, 'id' | 'createdAt' | 'read'> & { id?: string }) => {
+      const createdAtIso = notif.createdAtIso || new Date().toISOString();
       const fullNotif: AdminNotification = {
         ...notif,
-        id: createId('adm'),
-        createdAt: new Date().toLocaleString(),
+        id: notif.id || createId('adm'),
+        createdAt: new Date(createdAtIso).toLocaleString(),
+        createdAtIso,
         read: false,
       };
       setAdminNotifications(prev => {
-        const updated = [fullNotif, ...prev];
+        const updated = mergeAdminNotifications([fullNotif, ...prev], []);
         localStorage.setItem('pomodoro-admin-notifications', JSON.stringify(updated));
         return updated;
       });
@@ -445,6 +457,17 @@ function App() {
   );
   const [coachApiUrl, setCoachApiUrl] = useState<string>(
     () => localStorage.getItem('pomodoro-coach-api-url') || APP_CONFIG.COACH_API_URL
+  );
+  const [web3FormsKey, setWeb3FormsKey] = useState<string>(
+    () => localStorage.getItem('pomodoro-web3forms-key') || APP_CONFIG.WEB3FORMS_ACCESS_KEY
+  );
+  const [adminInboxSecret, setAdminInboxSecret] = useState<string>(
+    () => localStorage.getItem('pomodoro-admin-inbox-secret') || ''
+  );
+  const [isSyncingInbox, setIsSyncingInbox] = useState(false);
+  const [lastInboxSyncError, setLastInboxSyncError] = useState<string | null>(null);
+  const [formSubmitNeedsActivation, setFormSubmitNeedsActivation] = useState<boolean>(
+    () => localStorage.getItem('pomodoro-formsubmit-needs-activation') === 'true'
   );
 
   const handleStripeCheckout = useCallback(
@@ -1049,14 +1072,17 @@ function App() {
 
   // Feedback & Survey State
   const [feedbackRating, setFeedbackRating] = useState(5);
+  const [feedbackEmail, setFeedbackEmail] = useState(() => userProfile?.gmail || '');
   const [feedbackMessage, setFeedbackMessage] = useState('');
-  const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [feedbackStatus, setFeedbackStatus] = useState<FeedbackBannerStatus | null>(null);
 
   const [surveyRating, setSurveyRating] = useState(5);
   const [surveyFavTheme, setSurveyFavTheme] = useState(PRESET_THEMES.dragonball.name);
   const [surveyThemeRequest, setSurveyThemeRequest] = useState('');
   const [surveyComments, setSurveyComments] = useState('');
-  const [surveySubmitted, setSurveySubmitted] = useState(false);
+  const [surveySubmitting, setSurveySubmitting] = useState(false);
+  const [surveyStatus, setSurveyStatus] = useState<FeedbackBannerStatus | null>(null);
 
   useEffect(() => {
     localStorage.setItem('assistantName', assistantName);
@@ -2035,77 +2061,264 @@ function App() {
     setShowAccountModal(false);
   };
 
-  // Feedback & Survey Submissions
-  const handleFeedbackSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!feedbackMessage.trim()) return;
-    const senderName = userProfile?.nickname || assistantName;
-    const senderGmail = userProfile?.gmail || 'anonymous@gmail.com';
+  const cloudInboxStatus = useMemo<'connected_api' | 'connected_supabase' | 'local_only'>(() => {
+    void apiBaseUrl;
+    void coachApiUrl;
+    void supabaseUrlInput;
+    void supabaseAnonInput;
+    if (resolveBackendOrigin() !== null) return 'connected_api';
+    if (isCloudSyncConfigured()) return 'connected_supabase';
+    return 'local_only';
+  }, [apiBaseUrl, coachApiUrl, supabaseUrlInput, supabaseAnonInput]);
 
-    addAdminNotification({
+  const refreshAdminInbox = useCallback(async () => {
+    if (!isOwner) return;
+    setIsSyncingInbox(true);
+    try {
+      const syncRes = await syncOwnerInboxFromRemote(undefined, adminInboxSecret);
+      setLastInboxSyncError(syncRes.error || null);
+      if (syncRes.source !== 'none' && syncRes.items.length > 0) {
+        setAdminNotifications(prev => {
+          const merged = mergeAdminNotifications(prev, syncRes.items);
+          localStorage.setItem('pomodoro-admin-notifications', JSON.stringify(merged));
+          return merged;
+        });
+      }
+    } finally {
+      setIsSyncingInbox(false);
+    }
+  }, [isOwner, adminInboxSecret]);
+
+  useEffect(() => {
+    if (!isOwner) return;
+    void refreshAdminInbox();
+    const interval = setInterval(() => {
+      void refreshAdminInbox();
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, [isOwner, refreshAdminInbox, supabaseUrlInput, supabaseAnonInput, apiBaseUrl]);
+
+  const handleSendTestFeedback = useCallback(async (): Promise<FeedbackDeliveryResult> => {
+    const id = createId('fb');
+    const createdAtIso = new Date().toISOString();
+    const senderName = userProfile?.nickname || APP_CONFIG.OWNER_NAME;
+    const sourceHost = typeof window !== 'undefined' ? window.location.host : '';
+    const result = await deliverFeedbackSubmission({
+      id,
       type: 'feedback',
-      nickname: senderName,
-      gmail: senderGmail,
-      rating: feedbackRating,
-      message: feedbackMessage.trim(),
+      nickname: `${senderName} (Diagnostic Test)`,
+      contactEmail: userProfile?.gmail || '',
+      isGuest: false,
+      rating: 5,
+      message: 'Owner Admin Panel delivery diagnostic ping.',
+      activeTheme: activeTheme.name,
+      createdAtIso,
+      sourceHost,
+      webhookUrl,
     });
+    setFormSubmitNeedsActivation(result.needsEmailActivation);
+    addAdminNotification({
+      id,
+      type: 'feedback',
+      nickname: `${senderName} (Diagnostic Test)`,
+      gmail: extractValidEmail(userProfile?.gmail) || APP_CONFIG.OWNER_EMAIL,
+      isGuest: false,
+      rating: 5,
+      activeTheme: activeTheme.name,
+      sourceHost,
+      message: 'Owner Admin Panel delivery diagnostic ping.',
+      createdAtIso,
+      syncedFromCloud: result.channels.cloudInbox,
+      deliveryStatus: result.delivered
+        ? 'delivered'
+        : result.needsEmailActivation
+        ? 'needs_activation'
+        : 'local_only',
+    });
+    if (result.channels.cloudInbox || result.channels.apiRelay) {
+      void refreshAdminInbox();
+    }
+    return result;
+  }, [userProfile?.nickname, userProfile?.gmail, activeTheme.name, webhookUrl, addAdminNotification, refreshAdminInbox]);
 
-    void sendEmailToOwner(
-      `⭐ New ${feedbackRating}/5 Feedback on Focus Arena from ${senderName}`,
-      {
-        Type: 'Instant In-App Feedback',
-        Nickname: senderName,
-        User_Gmail: senderGmail,
-        Star_Rating: `${feedbackRating} / 5 Stars`,
-        Feedback_Message: feedbackMessage.trim(),
-        Active_Theme: activeTheme.name,
-        Timestamp: new Date().toLocaleString(),
-      },
-      webhookUrl
-    );
+  // Feedback & Survey Submissions (Multi-Channel: Cloud Inbox + Backend API + Email Relay + Webhook)
+  const handleFeedbackSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedMessage = feedbackMessage.trim();
+    if (!trimmedMessage || feedbackSubmitting) return;
 
-    setFeedbackMessage('');
-    setFeedbackSubmitted(true);
-    setTimeout(() => setFeedbackSubmitted(false), 3500);
+    setFeedbackSubmitting(true);
+    setFeedbackStatus(null);
+
+    const id = createId('fb');
+    const createdAtIso = new Date().toISOString();
+    const senderName = userProfile?.nickname || assistantName || 'Guest';
+    const validEmail =
+      extractValidEmail(feedbackEmail) || extractValidEmail(userProfile?.gmail) || undefined;
+    const isGuestSender = !userProfile?.gmail && !validEmail;
+    const contactDisplay = validEmail || 'Guest (No Email)';
+    const sourceHost = typeof window !== 'undefined' ? window.location.host : '';
+
+    try {
+      const result = await deliverFeedbackSubmission({
+        id,
+        type: 'feedback',
+        nickname: senderName,
+        contactEmail: validEmail,
+        isGuest: isGuestSender,
+        rating: feedbackRating,
+        message: trimmedMessage,
+        activeTheme: activeTheme.name,
+        createdAtIso,
+        sourceHost,
+        webhookUrl,
+      });
+
+      if (result.needsEmailActivation) {
+        setFormSubmitNeedsActivation(true);
+      } else if (result.channels.emailRelay) {
+        setFormSubmitNeedsActivation(false);
+      }
+
+      addAdminNotification({
+        id,
+        type: 'feedback',
+        nickname: senderName,
+        gmail: contactDisplay,
+        isGuest: isGuestSender,
+        rating: feedbackRating,
+        activeTheme: activeTheme.name,
+        sourceHost,
+        message: trimmedMessage,
+        createdAtIso,
+        syncedFromCloud: result.channels.cloudInbox,
+        deliveryStatus: result.delivered
+          ? 'delivered'
+          : result.needsEmailActivation
+          ? 'needs_activation'
+          : 'local_only',
+      });
+
+      if (result.delivered) {
+        setFeedbackMessage('');
+        setFeedbackStatus({
+          kind: 'success',
+          text: `✓ Sent! Thank you — your feedback was delivered to ${APP_CONFIG.OWNER_NAME}.`,
+        });
+      } else {
+        setFeedbackStatus({
+          kind: 'fallback',
+          text: `We couldn't reach the feedback server from this browser right now. Send your message directly with one click below:`,
+          mailtoHref: buildOwnerMailtoHref({
+            type: 'feedback',
+            nickname: senderName,
+            contactEmail: validEmail,
+            isGuest: isGuestSender,
+            rating: feedbackRating,
+            message: trimmedMessage,
+            activeTheme: activeTheme.name,
+          }),
+        });
+      }
+    } finally {
+      setFeedbackSubmitting(false);
+    }
   };
 
-  const handleGoogleSurveySubmit = (e: React.FormEvent) => {
+  const handleGoogleSurveySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const senderName = userProfile?.nickname || assistantName;
-    const senderGmail = userProfile?.gmail || 'anonymous@gmail.com';
+    const trimmedComments = surveyComments.trim();
+    const trimmedRequest = surveyThemeRequest.trim();
+    if ((!trimmedComments && !trimmedRequest) || surveySubmitting) return;
 
-    addAdminNotification({
-      type: 'survey',
-      nickname: senderName,
-      gmail: senderGmail,
-      rating: surveyRating,
-      favoriteTheme: surveyFavTheme,
-      featureRequest: surveyThemeRequest,
-      message: surveyComments || `Requested Theme/Feature: ${surveyThemeRequest}`,
-    });
+    setSurveySubmitting(true);
+    setSurveyStatus(null);
 
-    void sendEmailToOwner(
-      `📋 Full Survey Response (${surveyRating}/5⭐) from ${senderName}`,
-      {
-        Type: 'Full Feedback Form Response',
-        Nickname: senderName,
-        User_Gmail: senderGmail,
-        Overall_Rating: `${surveyRating} / 5`,
-        Favorite_Theme: surveyFavTheme,
-        Requested_Themes_Or_Characters: surveyThemeRequest || 'None specified',
-        Detailed_Feedback: surveyComments || 'None specified',
-        Timestamp: new Date().toLocaleString(),
-      },
-      webhookUrl
-    );
+    const id = createId('srv');
+    const createdAtIso = new Date().toISOString();
+    const senderName = userProfile?.nickname || assistantName || 'Guest';
+    const validEmail =
+      extractValidEmail(feedbackEmail) || extractValidEmail(userProfile?.gmail) || undefined;
+    const isGuestSender = !userProfile?.gmail && !validEmail;
+    const contactDisplay = validEmail || 'Guest (No Email)';
+    const sourceHost = typeof window !== 'undefined' ? window.location.host : '';
+    const combinedMessage = trimmedComments || `Requested Theme/Feature: ${trimmedRequest}`;
 
-    setSurveyThemeRequest('');
-    setSurveyComments('');
-    setSurveySubmitted(true);
-    setTimeout(() => {
-      setSurveySubmitted(false);
-      setShowGoogleSurveyModal(false);
-    }, 2200);
+    try {
+      const result = await deliverFeedbackSubmission({
+        id,
+        type: 'survey',
+        nickname: senderName,
+        contactEmail: validEmail,
+        isGuest: isGuestSender,
+        rating: surveyRating,
+        favoriteTheme: surveyFavTheme,
+        featureRequest: trimmedRequest || undefined,
+        message: combinedMessage,
+        activeTheme: activeTheme.name,
+        createdAtIso,
+        sourceHost,
+        webhookUrl,
+      });
+
+      if (result.needsEmailActivation) {
+        setFormSubmitNeedsActivation(true);
+      } else if (result.channels.emailRelay) {
+        setFormSubmitNeedsActivation(false);
+      }
+
+      addAdminNotification({
+        id,
+        type: 'survey',
+        nickname: senderName,
+        gmail: contactDisplay,
+        isGuest: isGuestSender,
+        rating: surveyRating,
+        favoriteTheme: surveyFavTheme,
+        featureRequest: trimmedRequest || undefined,
+        activeTheme: activeTheme.name,
+        sourceHost,
+        message: combinedMessage,
+        createdAtIso,
+        syncedFromCloud: result.channels.cloudInbox,
+        deliveryStatus: result.delivered
+          ? 'delivered'
+          : result.needsEmailActivation
+          ? 'needs_activation'
+          : 'local_only',
+      });
+
+      if (result.delivered) {
+        setSurveyThemeRequest('');
+        setSurveyComments('');
+        setSurveyStatus({
+          kind: 'success',
+          text: `✓ Form submitted! Delivered directly to ${APP_CONFIG.OWNER_NAME}.`,
+        });
+        setTimeout(() => {
+          setSurveyStatus(null);
+          setShowGoogleSurveyModal(false);
+        }, 2200);
+      } else {
+        setSurveyStatus({
+          kind: 'fallback',
+          text: `We couldn't reach the feedback server from this browser right now. Send your survey directly with one click below:`,
+          mailtoHref: buildOwnerMailtoHref({
+            type: 'survey',
+            nickname: senderName,
+            contactEmail: validEmail,
+            isGuest: isGuestSender,
+            rating: surveyRating,
+            favoriteTheme: surveyFavTheme,
+            featureRequest: trimmedRequest || undefined,
+            message: combinedMessage,
+            activeTheme: activeTheme.name,
+          }),
+        });
+      }
+    } finally {
+      setSurveySubmitting(false);
+    }
   };
 
   // Calendar & OneNote Sync Helpers
@@ -2232,14 +2445,31 @@ function App() {
     setShowAccountModal(true);
   }, [userProfile?.nickname, userProfile?.gmail, assistantName]);
 
-  const handleOpenAdminInbox = useCallback(() => {
-    setShowAdminInboxModal(true);
+  const markCurrentAdminNotificationsRead = useCallback(() => {
     setAdminNotifications(prev => {
+      const unreadCloudIds = prev
+        .filter(n => !n.read && n.syncedFromCloud)
+        .map(n => n.id);
+      if (unreadCloudIds.length > 0) {
+        void markOwnerInboxReadRemote(unreadCloudIds, undefined, adminInboxSecret);
+      }
+      if (!prev.some(n => !n.read)) return prev;
       const marked = prev.map(n => ({ ...n, read: true }));
       localStorage.setItem('pomodoro-admin-notifications', JSON.stringify(marked));
       return marked;
     });
-  }, []);
+  }, [adminInboxSecret]);
+
+  const handleOpenAdminInbox = useCallback(() => {
+    setShowAdminInboxModal(true);
+    markCurrentAdminNotificationsRead();
+    void refreshAdminInbox();
+  }, [markCurrentAdminNotificationsRead, refreshAdminInbox]);
+
+  const handleCloseAdminInbox = useCallback(() => {
+    markCurrentAdminNotificationsRead();
+    setShowAdminInboxModal(false);
+  }, [markCurrentAdminNotificationsRead]);
 
   const handleOpenReminderSync = useCallback(() => {
     setReminderDraftInput(sessionReminderText);
@@ -2261,7 +2491,12 @@ function App() {
   const handleOpenStatsModal = useCallback(() => setShowStatsModal(true), []);
   const handleOpenAchievementsModal = useCallback(() => setShowAchievementsModal(true), []);
   const handleOpenUsersModal = useCallback(() => setShowUsersModal(true), []);
-  const handleOpenFeedbackModal = useCallback(() => setShowFeedbackModal(true), []);
+  const handleOpenFeedbackModal = useCallback(() => {
+    setFeedbackStatus(null);
+    setSurveyStatus(null);
+    setFeedbackEmail(prev => prev || userProfile?.gmail || '');
+    setShowFeedbackModal(true);
+  }, [userProfile?.gmail]);
   const handleToggleMusicDock = useCallback(() => setShowMusicDock(prev => !prev), []);
   const handleCloseMusicDock = useCallback(() => setShowMusicDock(false), []);
   const handleOpenProModal = useCallback(() => setShowProModal(true), []);
@@ -2798,13 +3033,17 @@ function App() {
         onCloseSurvey={() => setShowGoogleSurveyModal(false)}
         onOpenSurveyFromFeedback={() => {
           setShowFeedbackModal(false);
+          setSurveyStatus(null);
           setShowGoogleSurveyModal(true);
         }}
         feedbackRating={feedbackRating}
         setFeedbackRating={setFeedbackRating}
+        feedbackEmail={feedbackEmail}
+        setFeedbackEmail={setFeedbackEmail}
         feedbackMessage={feedbackMessage}
         setFeedbackMessage={setFeedbackMessage}
-        feedbackSubmitted={feedbackSubmitted}
+        feedbackSubmitting={feedbackSubmitting}
+        feedbackStatus={feedbackStatus}
         onFeedbackSubmit={handleFeedbackSubmit}
         surveyRating={surveyRating}
         setSurveyRating={setSurveyRating}
@@ -2814,7 +3053,8 @@ function App() {
         setSurveyThemeRequest={setSurveyThemeRequest}
         surveyComments={surveyComments}
         setSurveyComments={setSurveyComments}
-        surveySubmitted={surveySubmitted}
+        surveySubmitting={surveySubmitting}
+        surveyStatus={surveyStatus}
         onSurveySubmit={handleGoogleSurveySubmit}
       />
 
@@ -2869,8 +3109,14 @@ function App() {
       <AdminInboxModal
         open={showAdminInboxModal}
         isOwner={isOwner}
-        onClose={() => setShowAdminInboxModal(false)}
+        onClose={handleCloseAdminInbox}
         adminNotifications={adminNotifications}
+        cloudInboxStatus={cloudInboxStatus}
+        isSyncingInbox={isSyncingInbox}
+        lastInboxSyncError={lastInboxSyncError}
+        formSubmitNeedsActivation={formSubmitNeedsActivation}
+        onRefreshInbox={() => void refreshAdminInbox()}
+        onSendTestFeedback={handleSendTestFeedback}
         onExportUsersCsv={handleExportUsersCsv}
         spotifyClientId={spotifyClientId}
         setSpotifyClientId={setSpotifyClientId}
@@ -2890,6 +3136,10 @@ function App() {
         setApiBaseUrl={setApiBaseUrl}
         coachApiUrl={coachApiUrl}
         setCoachApiUrl={setCoachApiUrl}
+        web3FormsKey={web3FormsKey}
+        setWeb3FormsKey={setWeb3FormsKey}
+        adminInboxSecret={adminInboxSecret}
+        setAdminInboxSecret={setAdminInboxSecret}
       />
 
       <AccountModal
